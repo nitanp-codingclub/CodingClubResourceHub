@@ -1,0 +1,175 @@
+.page {
+  min-height: 100svh;
+  color: #f8fafc;
+  background:
+    radial-gradient(circle at 72% 26%, rgba(49, 46, 129, 0.14), transparent 34%),
+    linear-gradient(135deg, #070914 0%, #05060b 58%, #0a1020 100%);
+}
+
+.main {
+  display: grid;
+  min-height: calc(100svh - 74px);
+  place-items: center;
+  padding: 48px 20px 60px;
+}
+
+.loginContent {
+  width: min(100%, 390px);
+  text-align: center;
+}
+
+.resourceLogo {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 20px;
+  place-items: center;
+  color: #fff;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #3b82f6, #6366f1 62%, #7c3aed);
+  box-shadow: 0 12px 30px rgba(59, 130, 246, 0.2);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.heading {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 2.45rem);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.description {
+  margin: 13px auto 0;
+  color: #8d9ab1;
+  font-size: 0.82rem;
+  line-height: 1.65;
+}
+
+.googleButton {
+  display: flex;
+  width: 100%;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  margin-top: 28px;
+  color: #172033;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 650;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.googleButton:hover {
+  background: #f1f5ff;
+  transform: translateY(-1px);
+}
+
+.googleButton:focus-visible,
+.guidelines:focus-visible,
+.mobileMenuButton:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 3px;
+}
+
+.googleIcon {
+  width: 18px;
+  height: 18px;
+}
+
+.emailNote {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 21px 0 0;
+  color: #5f6d85;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.emailNote::before,
+.emailNote::after {
+  height: 1px;
+  flex: 1;
+  content: "";
+  background: rgba(100, 116, 139, 0.18);
+}
+
+.features {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  color: #8d9ab1;
+  list-style: none;
+}
+
+.feature {
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  gap: 7px;
+  font-size: 0.68rem;
+}
+
+.featureIcon {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.blue {
+  background: #3b82f6;
+}
+
+.violet {
+  background: #8b5cf6;
+}
+
+.green {
+  background: #16a34a;
+}
+
+.agreement {
+  margin: 28px auto 0;
+  color: #64748b;
+  font-size: 0.67rem;
+  line-height: 1.6;
+}
+
+.guidelines {
+  color: #7ea9ed;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .main {
+    min-height: calc(100svh - 66px);
+    padding: 40px 16px 48px;
+  }
+}
+
+@media (max-width: 380px) {
+  .main {
+    padding-right: 13px;
+    padding-left: 13px;
+  }
+
+  .features {
+    gap: 9px;
+  }
+
+  .feature {
+    font-size: 0.62rem;
+  }
+}
