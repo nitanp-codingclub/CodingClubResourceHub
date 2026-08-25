@@ -63,7 +63,9 @@
   border-radius: 7px;
   font-size: 0.76rem;
   text-decoration: none;
-  transition: color 160ms ease, background-color 160ms ease;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
 }
 
 .link:hover,

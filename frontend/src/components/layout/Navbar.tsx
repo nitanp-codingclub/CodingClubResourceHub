@@ -48,7 +48,9 @@ export function Navbar() {
 
         <button
           aria-expanded={menuOpen}
-          aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-label={
+            menuOpen ? "Close navigation menu" : "Open navigation menu"
+          }
           className={styles.menuButton}
           onClick={() => setMenuOpen((isOpen) => !isOpen)}
           type="button"

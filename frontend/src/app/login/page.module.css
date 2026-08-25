@@ -63,7 +63,9 @@
   cursor: pointer;
   font-size: 0.82rem;
   font-weight: 650;
-  transition: background-color 160ms ease, transform 160ms ease;
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease;
 }
 
 .googleButton:hover {

@@ -9,7 +9,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     }),
   ],
   callbacks: {
-    async signIn({ account, profile, user }) {
+    async signIn({ account, profile, user: _user }) {
       if (account?.provider === "google") {
         const email = profile?.email || "";
         const isValidDomain = email.endsWith(".nitandhra.ac.in");
