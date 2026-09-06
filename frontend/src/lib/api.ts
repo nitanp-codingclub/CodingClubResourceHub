@@ -1,3 +1,97 @@
+import {
+  mockRecentlyViewedResources,
+  mockSavedResources,
+} from "@/data/mockResources";
+import type {
+  CreateResourcePayload,
+  CreateResourceResult,
+  ResourceSummary,
+} from "@/types/resource";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
 export async function fetchResources() {
   return [];
+}
+
+// POST /api/resources
+// Sends the new resource (title, tags, files, links) to the backend as
+// multipart/form-data so files can travel alongside the metadata.
+export async function createResource(
+  payload: CreateResourcePayload,
+): Promise<CreateResourceResult> {
+  const formData = new FormData();
+  formData.append("title", payload.title);
+  formData.append("tags", JSON.stringify(payload.tags));
+  formData.append("links", JSON.stringify(payload.links));
+  for (const file of payload.files) {
+    formData.append("files", file, file.name);
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/resources`, {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      return {
+        success: false,
+        error: body?.error ?? `Request failed with status ${response.status}`,
+      };
+    }
+
+    const data = await response.json().catch(() => null);
+    return { success: true, resourceId: data?.resource_id };
+  } catch {
+    return {
+      success: false,
+      error: "Could not reach the server. Please try again in a moment.",
+    };
+  }
+}
+
+// GET /api/resources/saved
+// NOTE: this backend route does not exist yet. Falls back to mock data
+// (src/data/mockResources.ts) so the Home page has something to render.
+// Swap the catch branch out once the endpoint is live.
+export async function fetchSavedResources(): Promise<ResourceSummary[]> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/resources/saved`);
+    if (!response.ok) throw new Error("Saved resources endpoint unavailable");
+    return await response.json();
+  } catch {
+    return mockSavedResources;
+  }
+}
+
+// GET /api/resources/recent
+// NOTE: this backend route does not exist yet. Falls back to mock data
+// (src/data/mockResources.ts) so the Home page has something to render.
+export async function fetchRecentlyViewedResources(): Promise<ResourceSummary[]> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/resources/recent`);
+    if (!response.ok) throw new Error("Recently viewed endpoint unavailable");
+    return await response.json();
+  } catch {
+    return mockRecentlyViewedResources;
+  }
+}
+
+// GET /api/resources/search?q=...
+// NOTE: this backend route does not exist yet. The Home page search bar
+// calls this so it's wired end-to-end the moment the endpoint exists;
+// for now it resolves to an empty result set instead of throwing.
+export async function searchResources(query: string): Promise<ResourceSummary[]> {
+  if (!query.trim()) return [];
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/resources/search?q=${encodeURIComponent(query)}`,
+    );
+    if (!response.ok) throw new Error("Search endpoint unavailable");
+    return await response.json();
+  } catch {
+    return [];
+  }
 }

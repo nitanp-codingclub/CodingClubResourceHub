@@ -3,3 +3,34 @@ export type Resource = {
   title: string;
   description?: string;
 };
+
+export type ResourceLink = {
+  id: string;
+  url: string;
+};
+
+export type CreateResourcePayload = {
+  title: string;
+  tags: string[];
+  files: File[];
+  links: string[];
+};
+
+export type CreateResourceResult = {
+  success: boolean;
+  resourceId?: string;
+  error?: string;
+};
+
+// Lightweight shape used anywhere a resource is displayed as a card
+// (Home page saved/recently-viewed grids, Browse results, etc).
+export type ResourceFileType = "pdf" | "doc" | "ppt" | "xls" | "txt" | "link";
+
+export type ResourceSummary = {
+  id: string;
+  title: string;
+  author: string;
+  fileTypes: ResourceFileType[];
+  tags: string[];
+  savedByCurrentUser?: boolean;
+};

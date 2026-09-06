@@ -79,6 +79,47 @@
   background: rgba(59, 130, 246, 0.13);
 }
 
+.createButton {
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-height: 38px;
+  align-items: center;
+  padding: 0 16px;
+  color: #fff;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #3b82f6, #6366f1 62%, #7c3aed);
+  box-shadow: 0 10px 22px rgba(59, 130, 246, 0.22);
+  font-size: 0.76rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.createButton:hover,
+.createButton:focus-visible {
+  box-shadow: 0 12px 26px rgba(59, 130, 246, 0.3);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.mobileCreateButton {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+  padding: 0 14px;
+  color: #fff;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #3b82f6, #6366f1 62%, #7c3aed);
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
 .menuButton {
   display: none;
   width: 40px;
@@ -101,7 +142,8 @@
     min-height: 66px;
   }
 
-  .links {
+  .links,
+  .createButton {
     display: none;
   }
 

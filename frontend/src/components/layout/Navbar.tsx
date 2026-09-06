@@ -2,20 +2,21 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import styles from "./Navbar.module.css";
 
 const navigationItems = [
   { label: "Home", href: "/home" },
-  { label: "About", href: "#about" },
-  { label: "Events", href: "#events" },
-  { label: "Team", href: "#team" },
-  { label: "Resources", href: "/browse", active: true },
+  { label: "Browse", href: "/browse" },
+  { label: "Saved", href: "/saved" },
+  { label: "Recently Viewed", href: "/recently-viewed" },
 ];
 
 export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
 
   return (
     <header className={styles.header}>
@@ -37,7 +38,8 @@ export function Navbar() {
         <div className={styles.links}>
           {navigationItems.map((item) => (
             <Link
-              className={`${styles.link} ${item.active ? styles.active : ""}`}
+              aria-current={pathname === item.href ? "page" : undefined}
+              className={`${styles.link} ${pathname === item.href ? styles.active : ""}`}
               href={item.href}
               key={item.label}
             >
@@ -45,6 +47,10 @@ export function Navbar() {
             </Link>
           ))}
         </div>
+
+        <Link className={styles.createButton} href="/create">
+          + Create Resource
+        </Link>
 
         <button
           aria-expanded={menuOpen}
@@ -63,7 +69,8 @@ export function Navbar() {
         <div className={styles.mobileMenu}>
           {navigationItems.map((item) => (
             <Link
-              className={`${styles.link} ${styles.mobileLink} ${item.active ? styles.active : ""}`}
+              aria-current={pathname === item.href ? "page" : undefined}
+              className={`${styles.link} ${styles.mobileLink} ${pathname === item.href ? styles.active : ""}`}
               href={item.href}
               key={item.label}
               onClick={() => setMenuOpen(false)}
@@ -71,6 +78,13 @@ export function Navbar() {
               {item.label}
             </Link>
           ))}
+          <Link
+            className={styles.mobileCreateButton}
+            href="/create"
+            onClick={() => setMenuOpen(false)}
+          >
+            + Create Resource
+          </Link>
         </div>
       )}
     </header>
