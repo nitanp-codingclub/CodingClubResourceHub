@@ -1,7 +1,399 @@
+"use client";
+
+import { type ChangeEvent, type DragEvent, useId, useRef, useState } from "react";
+
+import { Navbar } from "@/components/layout/Navbar";
+import { createResource } from "@/lib/api";
+
+import styles from "./page.module.css";
+
+const ALLOWED_EXTENSIONS = [
+  "txt",
+  "pdf",
+  "doc",
+  "docx",
+  "ppt",
+  "pptx",
+  "xls",
+  "xlsx",
+  "csv",
+];
+const MAX_FILE_SIZE_MB = 25;
+
+type LinkEntry = {
+  id: string;
+  url: string;
+};
+
+function getExtension(fileName: string) {
+  const parts = fileName.split(".");
+  return parts.length > 1 ? (parts.pop() ?? "").toLowerCase() : "";
+}
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fileIconFor(fileName: string) {
+  const ext = getExtension(fileName);
+  if (ext === "pdf") return "📕";
+  if (["doc", "docx"].includes(ext)) return "📘";
+  if (["ppt", "pptx"].includes(ext)) return "📙";
+  if (["xls", "xlsx", "csv"].includes(ext)) return "📗";
+  return "📄";
+}
+
+function isValidUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export default function CreatePage() {
+  const titleId = useId();
+  const tagsId = useId();
+  const linkId = useId();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [title, setTitle] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagDraft, setTagDraft] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [links, setLinks] = useState<LinkEntry[]>([]);
+  const [linkDraft, setLinkDraft] = useState("");
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
+
+  function addTag(rawValue: string) {
+    const value = rawValue.trim().replace(/,+$/, "");
+    if (!value) return;
+    setTags((current) =>
+      current.some((tag) => tag.toLowerCase() === value.toLowerCase())
+        ? current
+        : [...current, value],
+    );
+    setTagDraft("");
+  }
+
+  function handleTagKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault();
+      addTag(tagDraft);
+    } else if (event.key === "Backspace" && tagDraft === "" && tags.length > 0) {
+      setTags((current) => current.slice(0, -1));
+    }
+  }
+
+  function removeTag(tagToRemove: string) {
+    setTags((current) => current.filter((tag) => tag !== tagToRemove));
+  }
+
+  function validateAndAddFiles(fileList: FileList | File[]) {
+    const incoming = Array.from(fileList);
+    const accepted: File[] = [];
+    let rejectionReason: string | null = null;
+
+    for (const file of incoming) {
+      const ext = getExtension(file.name);
+      const isAllowedType = ALLOWED_EXTENSIONS.includes(ext);
+      const isAllowedSize = file.size <= MAX_FILE_SIZE_MB * 1024 * 1024;
+
+      if (!isAllowedType) {
+        rejectionReason = `"${file.name}" isn't a supported file type.`;
+        continue;
+      }
+      if (!isAllowedSize) {
+        rejectionReason = `"${file.name}" is larger than ${MAX_FILE_SIZE_MB}MB.`;
+        continue;
+      }
+      accepted.push(file);
+    }
+
+    if (accepted.length > 0) {
+      setFiles((current) => [...current, ...accepted]);
+    }
+    setFileError(rejectionReason);
+  }
+
+  function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
+    if (event.target.files && event.target.files.length > 0) {
+      validateAndAddFiles(event.target.files);
+    }
+    event.target.value = "";
+  }
+
+  function handleDrop(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    setIsDraggingOver(false);
+    if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+      validateAndAddFiles(event.dataTransfer.files);
+    }
+  }
+
+  function removeFile(indexToRemove: number) {
+    setFiles((current) => current.filter((_, index) => index !== indexToRemove));
+  }
+
+  function addLink() {
+    const value = linkDraft.trim();
+    if (!value) return;
+    if (!isValidUrl(value)) {
+      setLinkError("Enter a full URL, e.g. https://example.com");
+      return;
+    }
+    setLinks((current) => [...current, { id: crypto.randomUUID(), url: value }]);
+    setLinkDraft("");
+    setLinkError(null);
+  }
+
+  function removeLink(idToRemove: string) {
+    setLinks((current) => current.filter((link) => link.id !== idToRemove));
+  }
+
+  function validateForm() {
+    const nextErrors: Record<string, string> = {};
+    if (!title.trim()) {
+      nextErrors.title = "Give the resource a title.";
+    }
+    if (files.length === 0 && links.length === 0) {
+      nextErrors.attachments = "Attach at least one file or link.";
+    }
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitError(null);
+    setIsSuccess(false);
+
+    if (!validateForm()) return;
+
+    setIsSubmitting(true);
+    const result = await createResource({
+      title: title.trim(),
+      tags,
+      files,
+      links: links.map((link) => link.url),
+    });
+    setIsSubmitting(false);
+
+    if (result.success) {
+      setIsSuccess(true);
+      setTitle("");
+      setTags([]);
+      setFiles([]);
+      setLinks([]);
+      setErrors({});
+    } else {
+      setSubmitError(result.error ?? "Something went wrong. Please try again.");
+    }
+  }
+
   return (
-    <main style={{ padding: "2rem" }}>
-      <h1>Create Resource</h1>
-    </main>
+    <div className={styles.page}>
+      <Navbar />
+
+      <main className={styles.main}>
+        <div className={styles.hero}>
+          <span className={styles.eyebrow}>CREATE RESOURCE</span>
+          <h1 className={styles.heading}>Create Resource</h1>
+          <p className={styles.subheading}>
+            Share notes, sheets, or links with the Coding Club.
+          </p>
+        </div>
+
+        <form className={styles.form} noValidate onSubmit={handleSubmit}>
+          {isSuccess && (
+            <div className={styles.successBanner} role="status">
+              <span>✓</span>
+              <span>Resource published successfully.</span>
+            </div>
+          )}
+
+          {submitError && (
+            <div className={styles.successBanner} style={{ color: "#fca5a5", borderColor: "rgba(248, 113, 113, 0.28)", background: "rgba(248, 113, 113, 0.1)" }} role="alert">
+              <span>!</span>
+              <span>{submitError}</span>
+            </div>
+          )}
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor={titleId}>
+              Title
+            </label>
+            <input
+              className={styles.input}
+              id={titleId}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="e.g. Graph Algorithms - Shortest Path"
+              type="text"
+              value={title}
+            />
+            {errors.title && <span className={styles.errorText}>{errors.title}</span>}
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor={tagsId}>
+              Tags
+              <span className={styles.labelHint}>Press Enter to add</span>
+            </label>
+            <div className={styles.tagRow}>
+              {tags.map((tag) => (
+                <span className={styles.tag} key={tag}>
+                  {tag}
+                  <button
+                    aria-label={`Remove ${tag} tag`}
+                    className={styles.tagRemove}
+                    onClick={() => removeTag(tag)}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <input
+                className={styles.tagInput}
+                id={tagsId}
+                onChange={(event) => setTagDraft(event.target.value)}
+                onKeyDown={handleTagKeyDown}
+                placeholder="Add tag..."
+                type="text"
+                value={tagDraft}
+              />
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <span className={styles.label}>Consists Of</span>
+
+            {files.length > 0 && (
+              <div className={styles.fileList}>
+                {files.map((file, index) => (
+                  <div className={styles.fileItem} key={`${file.name}-${file.lastModified}-${index}`}>
+                    <span className={styles.fileIcon}>{fileIconFor(file.name)}</span>
+                    <div className={styles.fileInfo}>
+                      <span className={styles.fileName}>{file.name}</span>
+                      <span className={styles.fileMeta}>{formatFileSize(file.size)}</span>
+                    </div>
+                    <button
+                      aria-label={`Remove ${file.name}`}
+                      className={styles.removeButton}
+                      onClick={() => removeFile(index)}
+                      type="button"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              aria-label="Upload files"
+              className={`${styles.dropzone} ${isDraggingOver ? styles.dropzoneActive : ""}`}
+              onClick={() => fileInputRef.current?.click()}
+              onDragLeave={() => setIsDraggingOver(false)}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setIsDraggingOver(true);
+              }}
+              onDrop={handleDrop}
+              type="button"
+            >
+              <span className={styles.dropzoneIcon}>⇪</span>
+              <span className={styles.dropzoneTitle}>Upload File / Drag and Drop</span>
+              <span className={styles.dropzoneHint}>
+                Text files, PDFs, Excel sheets, PPTs, DOCs — up to {MAX_FILE_SIZE_MB}MB each
+              </span>
+            </button>
+            <input
+              className={styles.hiddenInput}
+              multiple
+              onChange={handleFileInputChange}
+              ref={fileInputRef}
+              type="file"
+            />
+            {fileError && <span className={styles.errorText}>{fileError}</span>}
+
+            <div className={styles.linkRow}>
+              <input
+                aria-label="Resource link URL"
+                className={styles.input}
+                id={linkId}
+                onChange={(event) => {
+                  setLinkDraft(event.target.value);
+                  if (linkError) setLinkError(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addLink();
+                  }
+                }}
+                placeholder="Add link (URL)"
+                type="url"
+                value={linkDraft}
+              />
+              <button
+                className={styles.linkAddButton}
+                disabled={!linkDraft.trim()}
+                onClick={addLink}
+                type="button"
+              >
+                Add
+              </button>
+            </div>
+            {linkError && <span className={styles.errorText}>{linkError}</span>}
+
+            {links.length > 0 && (
+              <div className={styles.linkList}>
+                {links.map((link) => (
+                  <div className={styles.linkItem} key={link.id}>
+                    <span className={styles.linkIcon}>🔗</span>
+                    <span className={styles.linkUrl}>{link.url}</span>
+                    <button
+                      aria-label={`Remove link ${link.url}`}
+                      className={styles.removeButton}
+                      onClick={() => removeLink(link.id)}
+                      type="button"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {errors.attachments && (
+              <span className={styles.errorText}>{errors.attachments}</span>
+            )}
+
+            <ul className={styles.helperList}>
+              <li className={styles.helperItem}>
+                Allowed types: Text files / PDFs / Excel Sheets / PPTs / DOCs
+              </li>
+              <li className={styles.helperItem}>Links are checked for safety before publishing</li>
+            </ul>
+          </div>
+
+          <button className={styles.submitButton} disabled={isSubmitting} type="submit">
+            {isSubmitting && <span className={styles.spinner} />}
+            {isSubmitting ? "Publishing..." : "Add new resource"}
+          </button>
+        </form>
+      </main>
+    </div>
   );
 }
