@@ -1,0 +1,138 @@
+.card {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 16px;
+  background: rgba(13, 17, 31, 0.55);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(6px);
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.card:hover {
+  border-color: rgba(96, 165, 250, 0.32);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.32);
+  transform: translateY(-2px);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.16);
+  font-size: 0.85rem;
+}
+
+.title {
+  overflow: hidden;
+  min-width: 0;
+  color: #f1f5f9;
+  font-size: 0.88rem;
+  font-weight: 650;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.title:hover,
+.title:focus-visible {
+  color: #dbeafe;
+  text-decoration: underline;
+  outline: none;
+}
+
+.saveButton {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.95rem;
+  line-height: 1;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.saveButton:hover {
+  border-color: rgba(96, 165, 250, 0.35);
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.saveButtonActive {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.1);
+}
+
+.author {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 0.76rem;
+}
+
+.metaLabel {
+  color: #5f6d85;
+  font-weight: 600;
+}
+
+.fileRow,
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+}
+
+.badgeGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fileBadge {
+  padding: 2px 8px;
+  color: #bfdbfe;
+  border: 1px solid rgba(96, 165, 250, 0.24);
+  border-radius: 6px;
+  background: rgba(59, 130, 246, 0.1);
+  font-size: 0.66rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.tagBadge {
+  padding: 2px 9px;
+  color: #dbeafe;
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.14);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.noTags {
+  color: #475569;
+  font-size: 0.72rem;
+}

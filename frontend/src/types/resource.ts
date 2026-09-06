@@ -21,3 +21,16 @@ export type CreateResourceResult = {
   resourceId?: string;
   error?: string;
 };
+
+// Lightweight shape used anywhere a resource is displayed as a card
+// (Home page saved/recently-viewed grids, Browse results, etc).
+export type ResourceFileType = "pdf" | "doc" | "ppt" | "xls" | "txt" | "link";
+
+export type ResourceSummary = {
+  id: string;
+  title: string;
+  author: string;
+  fileTypes: ResourceFileType[];
+  tags: string[];
+  savedByCurrentUser?: boolean;
+};
