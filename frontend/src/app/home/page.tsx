@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { fetchRecentlyViewedResources, fetchSavedResources } from "@/lib/api";
 
-import { HomeContent } from "./HomeContent.ts";
+import { HomeContent } from "./HomeContent";
 
 export default async function HomePage() {
   const session = await auth();
