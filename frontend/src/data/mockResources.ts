@@ -68,7 +68,7 @@ export const mockRecentlyViewedResources: ResourceSummary[] = [
   },
   {
     id: "recent-4",
-    title: "Excel for Data Analysis",
+    title: "Excel for Data Analysis hgvj kg jk kj kj ",
     author: "Vikram Singh",
     fileTypes: ["xls"],
     tags: ["Data Analysis"],
