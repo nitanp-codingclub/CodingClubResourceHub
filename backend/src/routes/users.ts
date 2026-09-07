@@ -6,7 +6,7 @@ const router = Router();
 // POST /api/users/upsert
 // Called by the frontend after a successful Google OAuth login
 router.post('/upsert', async (req: Request, res: Response) => {
-  const { email, name, avatar_url, access_token, oauth_provider } = req.body;
+  const { email, name, avatar_url, access_token, oauth_provider, roll_number } = req.body;
 
   if (!email || !name) {
     res.status(400).json({ error: 'email and name are required' });
@@ -19,6 +19,7 @@ router.post('/upsert', async (req: Request, res: Response) => {
       update: {
         access_token: access_token ?? null,
         avatar_url: avatar_url ?? null,
+        roll_number: roll_number ?? null,
         name,
       },
       create: {
@@ -27,6 +28,7 @@ router.post('/upsert', async (req: Request, res: Response) => {
         oauth_provider: oauth_provider ?? 'google',
         access_token: access_token ?? null,
         avatar_url: avatar_url ?? null,
+        roll_number: roll_number ?? null,
       },
     });
 
