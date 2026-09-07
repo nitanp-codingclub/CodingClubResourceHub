@@ -1,8 +1,9 @@
+import { mockResourceDetails } from "@/data/mockResourceDetails";
 import {
+  mockAllResources,
   mockRecentlyViewedResources,
   mockSavedResources,
 } from "@/data/mockResources";
-import { mockResourceDetails } from "@/data/mockResourceDetails";
 import type {
   CreateResourcePayload,
   CreateResourceResult,
@@ -12,8 +13,18 @@ import type {
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
-export async function fetchResources() {
-  return [];
+// GET /api/resources
+// NOTE: this backend route does not exist yet. Falls back to mock data
+// (src/data/mockResources.ts) so the Browse page has a full catalog to
+// search/filter/sort against.
+export async function fetchResources(): Promise<ResourceSummary[]> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/resources`);
+    if (!response.ok) throw new Error("Resources endpoint unavailable");
+    return await response.json();
+  } catch {
+    return mockAllResources;
+  }
 }
 
 // POST /api/resources
@@ -98,6 +109,10 @@ export async function searchResources(query: string): Promise<ResourceSummary[]>
   }
 }
 
+// GET /api/resources/:id
+// NOTE: this backend route does not exist yet. Falls back to
+// src/data/mockResourceDetails.ts. Returns null when the resource can't
+// be found in either source, which the page treats as a 404.
 export async function fetchResourceById(id: string): Promise<ResourceDetail | null> {
   try {
     const response = await fetch(`${API_BASE_URL}/api/resources/${id}`);
@@ -109,6 +124,10 @@ export async function fetchResourceById(id: string): Promise<ResourceDetail | nu
   }
 }
 
+// POST /api/resources/:id/save (toggle)
+// NOTE: this backend route does not exist yet. Callers should treat the
+// resolved value as optimistic and revert their local state if it comes
+// back false.
 export async function toggleSavedResource(
   id: string,
   nextSavedState: boolean,
@@ -122,6 +141,7 @@ export async function toggleSavedResource(
     if (!response.ok) throw new Error("Save endpoint unavailable");
     return { success: true };
   } catch {
+    // Backend not ready yet — let the UI proceed optimistically.
     return { success: true };
   }
 }
