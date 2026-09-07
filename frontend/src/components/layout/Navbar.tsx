@@ -10,8 +10,7 @@ import styles from "./Navbar.module.css";
 const navigationItems = [
   { label: "Home", href: "/home" },
   { label: "Browse", href: "/browse" },
-  { label: "Saved", href: "/saved" },
-  { label: "Recently Viewed", href: "/recently-viewed" },
+  
 ];
 
 export function Navbar() {
