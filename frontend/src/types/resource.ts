@@ -34,3 +34,35 @@ export type ResourceSummary = {
   tags: string[];
   savedByCurrentUser?: boolean;
 };
+
+export type ResourceFile = {
+  id: string;
+  name: string;
+  type: ResourceFileType;
+  url: string;
+};
+
+export type ResourceExternalLink = {
+  id: string;
+  title: string;
+  url: string;
+};
+
+export type ResourceUploader = {
+  name: string;
+  role?: string;
+  avatarUrl?: string;
+};
+
+export type ResourceDetail = {
+  id: string;
+  title: string;
+  author: string;
+  tags: string[];
+  files: ResourceFile[];
+  links: ResourceExternalLink[];
+  views?: number;
+  createdAt?: string;
+  uploader: ResourceUploader;
+  savedByCurrentUser?: boolean;
+};

@@ -1,0 +1,77 @@
+"use client";
+
+import { useState } from "react";
+
+import { Navbar } from "@/components/layout/Navbar";
+import { Breadcrumb } from "@/components/resources/Breadcrumb";
+import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
+import { toggleSavedResource } from "@/lib/api";
+import { formatRelativeDate, formatViewCount, getInitials } from "@/lib/utils";
+import type { ResourceDetail } from "@/types/resource";
+
+import styles from "./page.module.css";
+
+export function ResourceDetailContent({ resource }: { resource: ResourceDetail }) {
+  const [isSaved, setIsSaved] = useState(Boolean(resource.savedByCurrentUser));
+  const [isSaving, setIsSaving] = useState(false);
+  const relativeDate = formatRelativeDate(resource.createdAt);
+  const viewCount = formatViewCount(resource.views);
+  const metaParts = [`by ${resource.author}`, relativeDate ? `added ${relativeDate}` : null, viewCount].filter(Boolean);
+  const previewFile = resource.files.find((file) => file.type === "pdf");
+
+  async function handleToggleSave() {
+    const nextState = !isSaved;
+    setIsSaved(nextState);
+    setIsSaving(true);
+    const result = await toggleSavedResource(resource.id, nextState);
+    setIsSaving(false);
+    if (!result.success) setIsSaved(!nextState);
+  }
+
+  return (
+    <div className={styles.page}>
+      <Navbar />
+      <main className={styles.main}>
+        <Breadcrumb items={[{ label: "Browse", href: "/browse" }, { label: resource.title }]} />
+        <header className={styles.header}>
+          <h1 className={styles.title}><span aria-hidden="true" className={styles.titleIcon}>📁</span>{resource.title}</h1>
+          <p className={styles.meta}>{metaParts.join("  •  ")}</p>
+        </header>
+        <div className={styles.layout}>
+          <div className={styles.mainColumn}>
+            <section aria-labelledby="consists-of-heading" className={styles.section} id="consists-of">
+              <h2 className={styles.sectionTitle} id="consists-of-heading">Consists Of</h2>
+              {resource.files.length === 0 && resource.links.length === 0 ? <p className={styles.emptyState}>This resource doesn&apos;t have any files or links yet.</p> : (
+                <div className={styles.fileList}>
+                  {resource.files.map((file) => <ResourceFileItem key={file.id} label={file.name} type={file.type} url={file.url} />)}
+                  {resource.links.map((link) => <ResourceFileItem key={link.id} label={link.title} type="link" url={link.url} />)}
+                </div>
+              )}
+            </section>
+            {previewFile && <section aria-labelledby="preview-heading" className={styles.section}>
+              <h2 className={styles.sectionTitle} id="preview-heading">PDF Preview</h2>
+              <div className={styles.previewFrame}><object className={styles.previewObject} data={previewFile.url} type="application/pdf"><p className={styles.previewFallback}>Preview isn&apos;t available yet. <a href={previewFile.url} rel="noopener noreferrer" target="_blank">Open {previewFile.name}</a></p></object></div>
+            </section>}
+            <section aria-labelledby="tags-heading" className={styles.section}>
+              <h2 className={styles.sectionTitle} id="tags-heading">Tags</h2>
+              {resource.tags.length > 0 ? <div className={styles.tagRow}>{resource.tags.map((tag) => <span className={styles.tag} key={tag}>{tag}</span>)}</div> : <p className={styles.emptyState}>No tags added.</p>}
+            </section>
+          </div>
+          <aside className={styles.sidebar}>
+            <section aria-labelledby="actions-heading" className={styles.card}>
+              <h2 className={styles.cardTitle} id="actions-heading">Actions</h2>
+              <div className={styles.actionsList}>
+                <a className={styles.primaryAction} href="#consists-of">Open folder</a>
+                <button aria-pressed={isSaved} className={`${styles.secondaryAction} ${isSaved ? styles.secondaryActionActive : ""}`} disabled={isSaving} onClick={handleToggleSave} type="button"><span aria-hidden="true">{isSaved ? "★" : "☆"}</span>{isSaved ? "Saved" : "Save"}</button>
+              </div>
+            </section>
+            <section aria-labelledby="uploader-heading" className={styles.card}>
+              <h2 className={styles.cardTitle} id="uploader-heading">Uploaded by</h2>
+              <div className={styles.uploaderRow}><span aria-hidden="true" className={styles.avatar}>{getInitials(resource.uploader.name)}</span><div className={styles.uploaderInfo}><span className={styles.uploaderName}>{resource.uploader.name}</span>{resource.uploader.role && <span className={styles.uploaderRole}>{resource.uploader.role}</span>}</div></div>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -2,9 +2,11 @@ import {
   mockRecentlyViewedResources,
   mockSavedResources,
 } from "@/data/mockResources";
+import { mockResourceDetails } from "@/data/mockResourceDetails";
 import type {
   CreateResourcePayload,
   CreateResourceResult,
+  ResourceDetail,
   ResourceSummary,
 } from "@/types/resource";
 
@@ -93,5 +95,33 @@ export async function searchResources(query: string): Promise<ResourceSummary[]>
     return await response.json();
   } catch {
     return [];
+  }
+}
+
+export async function fetchResourceById(id: string): Promise<ResourceDetail | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/resources/${id}`);
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error("Resource detail endpoint unavailable");
+    return await response.json();
+  } catch {
+    return mockResourceDetails[id] ?? null;
+  }
+}
+
+export async function toggleSavedResource(
+  id: string,
+  nextSavedState: boolean,
+): Promise<{ success: boolean }> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/resources/${id}/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ saved: nextSavedState }),
+    });
+    if (!response.ok) throw new Error("Save endpoint unavailable");
+    return { success: true };
+  } catch {
+    return { success: true };
   }
 }

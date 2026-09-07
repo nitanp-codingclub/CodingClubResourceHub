@@ -18,6 +18,11 @@ export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
 
+  function isItemActive(href: string) {
+    if (pathname === href) return true;
+    return href === "/browse" && pathname?.startsWith("/resource/");
+  }
+
   return (
     <header className={styles.header}>
       <nav aria-label="Primary navigation" className={styles.nav}>
@@ -38,8 +43,8 @@ export function Navbar() {
         <div className={styles.links}>
           {navigationItems.map((item) => (
             <Link
-              aria-current={pathname === item.href ? "page" : undefined}
-              className={`${styles.link} ${pathname === item.href ? styles.active : ""}`}
+              aria-current={isItemActive(item.href) ? "page" : undefined}
+              className={`${styles.link} ${isItemActive(item.href) ? styles.active : ""}`}
               href={item.href}
               key={item.label}
             >
@@ -69,8 +74,8 @@ export function Navbar() {
         <div className={styles.mobileMenu}>
           {navigationItems.map((item) => (
             <Link
-              aria-current={pathname === item.href ? "page" : undefined}
-              className={`${styles.link} ${styles.mobileLink} ${pathname === item.href ? styles.active : ""}`}
+              aria-current={isItemActive(item.href) ? "page" : undefined}
+              className={`${styles.link} ${styles.mobileLink} ${isItemActive(item.href) ? styles.active : ""}`}
               href={item.href}
               key={item.label}
               onClick={() => setMenuOpen(false)}
