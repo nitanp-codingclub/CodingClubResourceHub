@@ -65,9 +65,11 @@
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.03);
   transition:
-    border-color 150ms ease,
-    color 150ms ease,
-    background-color 150ms ease;
+    border-color 300ms ease,
+    color 300ms ease,
+    background-color 300ms ease,
+    box-shadow 300ms ease,
+    transform 300ms ease;
 }
 
 .socialButton:hover,
@@ -75,7 +77,9 @@
   color: #dbeafe;
   border-color: rgba(96, 165, 250, 0.35);
   background: rgba(59, 130, 246, 0.12);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.35);
   outline: none;
+  transform: scale(1.08);
 }
 
 .columnHeading {
