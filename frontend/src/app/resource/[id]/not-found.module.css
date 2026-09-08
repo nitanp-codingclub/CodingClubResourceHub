@@ -1,0 +1,7 @@
+.wrapper { display: grid; justify-items: center; gap: 10px; max-width: 420px; margin: 80px auto; padding: 40px 28px; text-align: center; border: 1px solid rgba(148,163,184,.14); border-radius: 18px; background: rgba(13,17,31,.55); box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+.icon { font-size: 2rem; }
+.title { margin: 0; color: #f8fafc; font-size: 1.15rem; font-weight: 650; }
+.description { margin: 0; color: #8d9ab1; font-size: .84rem; line-height: 1.6; }
+.actionsRow { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.actionButton { display: inline-flex; min-height: 42px; align-items: center; padding: 0 20px; color: #fff; border: none; border-radius: 10px; background: linear-gradient(145deg, #3b82f6, #6366f1 62%, #7c3aed); cursor: pointer; font-family: inherit; font-size: .82rem; font-weight: 650; text-decoration: none; }
+.secondaryButton { color: #cbd5e1; border: 1px solid rgba(148,163,184,.2); background: rgba(6,9,18,.6); }

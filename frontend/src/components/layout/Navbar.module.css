@@ -7,8 +7,8 @@
 
 .nav {
   display: flex;
-  width: min(100% - 40px, 1180px);
-  min-height: 74px;
+  width: min(100% - 40px, 1440px);
+  min-height: 86px;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
@@ -25,9 +25,9 @@
 }
 
 .brandImage {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
   object-fit: contain;
 }
 
@@ -37,14 +37,14 @@
 }
 
 .brandName {
-  font-size: 0.88rem;
+  font-size: 1.25rem;
   font-weight: 650;
   line-height: 1.1;
 }
 
 .institute {
   color: #78849d;
-  font-size: 0.6rem;
+  font-size: 0.72rem;
   line-height: 1.1;
 }
 
@@ -56,12 +56,12 @@
 
 .link {
   display: inline-flex;
-  min-height: 38px;
+  min-height: 44px;
   align-items: center;
-  padding: 0 12px;
+  padding: 0 16px;
   color: #9ba7bd;
   border-radius: 7px;
-  font-size: 0.76rem;
+  font-size: 1rem;
   text-decoration: none;
   transition:
     color 160ms ease,
@@ -82,14 +82,14 @@
 .createButton {
   display: inline-flex;
   flex: 0 0 auto;
-  min-height: 38px;
+  min-height: 44px;
   align-items: center;
-  padding: 0 16px;
+  padding: 0 18px;
   color: #fff;
   border-radius: 9px;
   background: linear-gradient(145deg, #3b82f6, #6366f1 62%, #7c3aed);
   box-shadow: 0 10px 22px rgba(59, 130, 246, 0.22);
-  font-size: 0.76rem;
+  font-size: 0.9rem;
   font-weight: 650;
   text-decoration: none;
   white-space: nowrap;

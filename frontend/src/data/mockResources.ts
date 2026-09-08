@@ -75,3 +75,13 @@ export const mockRecentlyViewedResources: ResourceSummary[] = [
     savedByCurrentUser: true,
   },
 ];
+
+// Combined catalog used by the Browse page. Reuses the same items (and
+// ids) as the saved/recently-viewed lists above so following a card
+// into /resource/[id] always resolves to real mock detail data — see
+// src/data/mockResourceDetails.ts. Swap this out once GET /api/resources
+// exists on the backend (see fetchResources in src/lib/api.ts).
+export const mockAllResources: ResourceSummary[] = [
+  ...mockSavedResources,
+  ...mockRecentlyViewedResources,
+];

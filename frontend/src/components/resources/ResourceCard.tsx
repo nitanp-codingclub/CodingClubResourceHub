@@ -2,18 +2,10 @@
 
 import Link from "next/link";
 
+import { FILE_TYPE_ICON } from "@/lib/fileTypeIcons";
 import type { ResourceFileType, ResourceSummary } from "@/types/resource";
 
 import styles from "./ResourceCard.module.css";
-
-const FILE_TYPE_ICON: Record<ResourceFileType, string> = {
-  pdf: "📕",
-  doc: "📘",
-  ppt: "📙",
-  xls: "📗",
-  txt: "📄",
-  link: "🔗",
-};
 
 function iconForResource(fileTypes: ResourceFileType[]) {
   return FILE_TYPE_ICON[fileTypes[0]] ?? "📁";

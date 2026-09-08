@@ -1,7 +1,9 @@
-export default function BrowsePage() {
-  return (
-    <main style={{ padding: "2rem" }}>
-      <h1>Browse Resources</h1>
-    </main>
-  );
+import { fetchResources } from "@/lib/api";
+
+import { BrowseContent } from "./BrowseContent";
+
+export default async function BrowsePage() {
+  const resources = await fetchResources();
+
+  return <BrowseContent initialResources={resources} />;
 }

@@ -1,0 +1,6 @@
+@keyframes pulse { 0%, 100% { opacity: .5; } 50% { opacity: .9; } }
+.skeletonBreadcrumb, .skeletonTitle, .skeletonMeta, .skeletonBlock { border-radius: 8px; background: rgba(148,163,184,.08); animation: pulse 1400ms ease-in-out infinite; }
+.skeletonBreadcrumb { width: 200px; height: 16px; margin-bottom: 14px; }
+.skeletonTitle { width: min(100%, 420px); height: 30px; margin-bottom: 10px; }
+.skeletonMeta { width: 260px; height: 14px; margin: 10px 0 28px; }
+.skeletonBlock { width: 100%; margin-bottom: 20px; }

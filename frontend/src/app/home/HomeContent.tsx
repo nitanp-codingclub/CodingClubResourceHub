@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 
+import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import type { ResourceSummary } from "@/types/resource";
@@ -139,6 +140,8 @@ export function HomeContent({
           )}
         </section>
       </main>
+
+      <Footer />
     </div>
   );
 }
