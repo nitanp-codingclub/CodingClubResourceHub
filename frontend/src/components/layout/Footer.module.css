@@ -1,0 +1,156 @@
+.footer {
+  margin-top: 60px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  background:
+    radial-gradient(circle at 12% 0%, rgba(99, 102, 241, 0.1), transparent 45%),
+    rgba(5, 7, 14, 0.6);
+}
+
+.inner {
+  width: min(100% - 40px, 1180px);
+  margin: 0 auto;
+  padding: 48px 0 28px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1.1fr;
+  gap: 32px;
+  margin-bottom: 32px;
+}
+
+.brandColumn {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo {
+  border-radius: 8px;
+}
+
+.brandName {
+  color: #f8fafc;
+  font-size: 1.02rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.tagline {
+  margin: 0;
+  max-width: 42ch;
+  color: #8d9ab1;
+  font-size: 0.82rem;
+  line-height: 1.65;
+}
+
+.socialRow {
+  display: flex;
+  gap: 8px;
+}
+
+.socialButton {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  transition:
+    border-color 150ms ease,
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.socialButton:hover,
+.socialButton:focus-visible {
+  color: #dbeafe;
+  border-color: rgba(96, 165, 250, 0.35);
+  background: rgba(59, 130, 246, 0.12);
+  outline: none;
+}
+
+.columnHeading {
+  margin: 0 0 14px;
+  color: #f1f5f9;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.linksColumn,
+.contactColumn {
+  min-width: 0;
+}
+
+.linkList {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footerLink {
+  color: #8d9ab1;
+  font-size: 0.82rem;
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.footerLink:hover,
+.footerLink:focus-visible {
+  color: #dbeafe;
+  outline: none;
+}
+
+.contactRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  color: #8d9ab1;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.contactIcon {
+  flex: 0 0 auto;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.bottomBar {
+  padding-top: 24px;
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  color: #556077;
+  font-size: 0.76rem;
+  text-align: center;
+}
+
+@media (max-width: 860px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .brandColumn {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bottomBar {
+    text-align: left;
+  }
+}

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { toggleSavedResource } from "@/lib/api";
@@ -207,6 +208,8 @@ export function BrowseContent({ initialResources }: BrowseContentProps) {
           </div>
         )}
       </main>
+
+      <Footer />
     </div>
   );
 }
