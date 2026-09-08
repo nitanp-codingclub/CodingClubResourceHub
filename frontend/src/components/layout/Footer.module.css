@@ -7,7 +7,7 @@
 }
 
 .inner {
-  width: min(100% - 64px, 1550px);
+  width: min(100% - 48px, 1400px);
   margin: 0 auto;
   padding: 56px 0 32px;
 }
