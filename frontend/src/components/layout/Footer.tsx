@@ -26,7 +26,7 @@ export function Footer() {
                 width={34}
               />
 
-              <span className={styles.brandName}>Coding Club</span>
+              <span className={styles.brandName}>Resource Hub</span>
             </div>
 
             <p className={styles.tagline}>
