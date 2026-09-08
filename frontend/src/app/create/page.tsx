@@ -4,7 +4,7 @@ import { type ChangeEvent, type DragEvent, useId, useRef, useState } from "react
 
 import { Navbar } from "@/components/layout/Navbar";
 import { createResource } from "@/lib/api";
-
+import { Footer } from "@/components/layout/Footer";
 import styles from "./page.module.css";
 
 const ALLOWED_EXTENSIONS = [
@@ -394,6 +394,7 @@ export default function CreatePage() {
           </button>
         </form>
       </main>
+      <Footer />
     </div>
   );
 }
