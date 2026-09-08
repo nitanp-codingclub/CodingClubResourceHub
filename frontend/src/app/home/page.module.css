@@ -12,7 +12,7 @@
 }
 
 .main {
-  width: min(100% - 40px, 1440px);
+  width: min(100% - 40px, 1180px);
   margin: 0 auto;
   padding: 48px 0 80px;
 }
@@ -40,9 +40,9 @@
 .toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 44px;
-  padding: 10px;
+  gap: 12px;
+  margin-bottom: 32px;
+  padding: 14px;
   border: 1px solid rgba(148, 163, 184, 0.14);
   border-radius: 14px;
   background: rgba(13, 17, 31, 0.55);
@@ -90,7 +90,8 @@
 }
 
 .searchInput {
-  flex: 1 1 auto;
+  flex: 1 1 260px;
+  min-width: 0;
   min-height: 44px;
   padding: 0 14px;
   color: #f8fafc;
