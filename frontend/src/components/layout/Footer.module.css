@@ -7,28 +7,28 @@
 }
 
 .inner {
-  width: min(100% - 40px, 1180px);
+  width: min(100% - 48px, 1400px);
   margin: 0 auto;
-  padding: 48px 0 28px;
+  padding: 56px 0 32px;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1.1fr;
-  gap: 32px;
-  margin-bottom: 32px;
+  grid-template-columns: 1.6fr 0.9fr 1.1fr;
+  gap: clamp(48px, 7vw, 112px);
+  margin-bottom: 44px;
 }
 
 .brandColumn {
   display: grid;
-  gap: 14px;
+  gap: 18px;
   min-width: 0;
 }
 
 .brandRow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .logo {
@@ -37,37 +37,39 @@
 
 .brandName {
   color: #f8fafc;
-  font-size: 1.02rem;
+  font-size: 1.2rem;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
 
 .tagline {
   margin: 0;
-  max-width: 42ch;
+  max-width: 46ch;
   color: #8d9ab1;
-  font-size: 0.82rem;
+  font-size: 1rem;
   line-height: 1.65;
 }
 
 .socialRow {
   display: flex;
-  gap: 8px;
+  gap: 10px;
 }
 
 .socialButton {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   place-items: center;
   color: #cbd5e1;
   border: 1px solid rgba(148, 163, 184, 0.18);
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.03);
   transition:
-    border-color 150ms ease,
-    color 150ms ease,
-    background-color 150ms ease;
+    border-color 300ms ease,
+    color 300ms ease,
+    background-color 300ms ease,
+    box-shadow 300ms ease,
+    transform 300ms ease;
 }
 
 .socialButton:hover,
@@ -75,13 +77,15 @@
   color: #dbeafe;
   border-color: rgba(96, 165, 250, 0.35);
   background: rgba(59, 130, 246, 0.12);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.35);
   outline: none;
+  transform: scale(1.08);
 }
 
 .columnHeading {
-  margin: 0 0 14px;
+  margin: 0 0 18px;
   color: #f1f5f9;
-  font-size: 0.9rem;
+  font-size: 1.12rem;
   font-weight: 650;
 }
 
@@ -92,7 +96,7 @@
 
 .linkList {
   display: grid;
-  gap: 10px;
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -100,7 +104,7 @@
 
 .footerLink {
   color: #8d9ab1;
-  font-size: 0.82rem;
+  font-size: 1rem;
   text-decoration: none;
   transition: color 140ms ease;
 }
@@ -114,24 +118,24 @@
 .contactRow {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 18px;
   color: #8d9ab1;
-  font-size: 0.82rem;
+  font-size: 1rem;
   line-height: 1.55;
 }
 
 .contactIcon {
   flex: 0 0 auto;
-  font-size: 0.9rem;
+  font-size: 1.08rem;
   line-height: 1.55;
 }
 
 .bottomBar {
-  padding-top: 24px;
+  padding-top: 28px;
   border-top: 1px solid rgba(148, 163, 184, 0.1);
   color: #556077;
-  font-size: 0.76rem;
+  font-size: 0.9rem;
   text-align: center;
 }
 

@@ -25,14 +25,18 @@ export function Footer() {
                 src="/images/coding-club-logo.png"
                 width={34}
               />
-              <span className={styles.brandName}>Coding Club</span>
+
+              <span className={styles.brandName}>Resource Hub</span>
             </div>
+
             <p className={styles.tagline}>
               Resource Hub for NIT Andhra Pradesh&apos;s coding community —
               find and share notes, sheets, and project resources in one
               place.
             </p>
+
             <div className={styles.socialRow}>
+              {/* LinkedIn */}
               <a
                 aria-label="Coding Club on LinkedIn"
                 className={styles.socialButton}
@@ -47,10 +51,14 @@ export function Footer() {
                   />
                 </svg>
               </a>
+
+              {/* Gmail Compose */}
               <a
                 aria-label="Email the Coding Club"
                 className={styles.socialButton}
-                href="mailto:coding@nitandhra.ac.in"
+                href="https://mail.google.com/mail/?view=cm&fs=1&to=coding@nitandhra.ac.in"
+                rel="noreferrer noopener"
+                target="_blank"
               >
                 <svg fill="none" height="16" viewBox="0 0 24 24" width="16">
                   <path
@@ -59,6 +67,8 @@ export function Footer() {
                   />
                 </svg>
               </a>
+
+              {/* Instagram */}
               <a
                 aria-label="Coding Club on Instagram"
                 className={styles.socialButton}
@@ -76,8 +86,10 @@ export function Footer() {
             </div>
           </div>
 
+          {/* Quick Links */}
           <div className={styles.linksColumn}>
             <h2 className={styles.columnHeading}>Quick Links</h2>
+
             <ul className={styles.linkList}>
               {quickLinks.map((link) => (
                 <li key={link.href}>
@@ -89,12 +101,15 @@ export function Footer() {
             </ul>
           </div>
 
+          {/* Contact */}
           <div className={styles.contactColumn}>
             <h2 className={styles.columnHeading}>Contact</h2>
+
             <div className={styles.contactRow}>
               <span aria-hidden="true" className={styles.contactIcon}>
                 📍
               </span>
+
               <span>
                 NIT Andhra Pradesh
                 <br />
@@ -103,13 +118,18 @@ export function Footer() {
                 Andhra Pradesh - 534101
               </span>
             </div>
+
             <div className={styles.contactRow}>
               <span aria-hidden="true" className={styles.contactIcon}>
                 ✉️
               </span>
+
+              {/* Gmail Compose */}
               <a
                 className={styles.footerLink}
-                href="mailto:coding@nitandhra.ac.in"
+                href="https://mail.google.com/mail/?view=cm&fs=1&to=coding@nitandhra.ac.in"
+                rel="noreferrer noopener"
+                target="_blank"
               >
                 coding@nitandhra.ac.in
               </a>

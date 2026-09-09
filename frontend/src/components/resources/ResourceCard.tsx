@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { FILE_TYPE_ICON } from "@/lib/fileTypeIcons";
 import type { ResourceFileType, ResourceSummary } from "@/types/resource";
@@ -24,21 +25,55 @@ export function ResourceCard({
   savedByCurrentUser,
   onToggleSave,
 }: ResourceCardProps) {
+  const router = useRouter();
+
+  const handleCardClick = () => {
+    router.push(`/resource/${id}`);
+  };
+
+  const handleCardKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      router.push(`/resource/${id}`);
+    }
+  };
+
   return (
-    <article className={styles.card}>
+    <article
+      className={styles.card}
+      onClick={handleCardClick}
+      onKeyDown={handleCardKeyDown}
+      role="link"
+      tabIndex={0}
+    >
       <div className={styles.cardHeader}>
         <span aria-hidden="true" className={styles.icon}>
           {iconForResource(fileTypes)}
         </span>
-        <Link className={styles.title} href={`/resource/${id}`}>
+
+        <Link
+          className={styles.title}
+          href={`/resource/${id}`}
+          onClick={(event) => event.stopPropagation()}
+        >
           {title}
         </Link>
+
         {onToggleSave && (
           <button
-            aria-label={savedByCurrentUser ? "Remove from saved" : "Save resource"}
+            aria-label={
+              savedByCurrentUser
+                ? "Remove from saved"
+                : "Save resource"
+            }
             aria-pressed={savedByCurrentUser}
-            className={`${styles.saveButton} ${savedByCurrentUser ? styles.saveButtonActive : ""}`}
-            onClick={() => onToggleSave(id)}
+            className={`${styles.saveButton} ${
+              savedByCurrentUser ? styles.saveButtonActive : ""
+            }`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleSave(id);
+            }}
             type="button"
           >
             {savedByCurrentUser ? "★" : "☆"}
@@ -52,6 +87,7 @@ export function ResourceCard({
 
       <div className={styles.fileRow}>
         <span className={styles.metaLabel}>Consists Of:</span>
+
         <div className={styles.badgeGroup}>
           {fileTypes.map((type) => (
             <span className={styles.fileBadge} key={type}>
@@ -63,6 +99,7 @@ export function ResourceCard({
 
       <div className={styles.tagRow}>
         <span className={styles.metaLabel}>Tags:</span>
+
         <div className={styles.badgeGroup}>
           {tags.length > 0 ? (
             tags.map((tag) => (

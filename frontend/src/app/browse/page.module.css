@@ -8,7 +8,7 @@
 }
 
 .main {
-  width: min(100% - 40px, 1180px);
+  width: min(100% - 48px, 1400px);
   margin: 0 auto;
   padding: 48px 0 80px;
 }
@@ -120,7 +120,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
