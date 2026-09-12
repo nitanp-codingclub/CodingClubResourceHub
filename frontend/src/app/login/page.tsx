@@ -1,25 +1,61 @@
-import { Navbar } from "@/components/layout/Navbar";
+import { auth } from "@/auth";
+import Image from "next/image";
+import { redirect } from "next/navigation";
 
 import styles from "./page.module.css";
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const session = await auth();
+
+  if (session) {
+    redirect("/home");
+  }
+
   return (
     <div className={styles.page}>
-      <Navbar />
+      <header className={styles.topBar}>
+        <div className={styles.brandRow}>
+          <Image
+            alt="Coding Club logo"
+            className={styles.brandIcon}
+            height={42}
+            src="/images/coding-club-logo.png"
+            width={42}
+          />
+          <div>
+            <div className={styles.brandNameRow}>
+              <span className={styles.brandName}>Coding Club</span>
+              <span aria-hidden="true" className={styles.statusDot} />
+            </div>
+            <span className={styles.brandSubtitle}>NIT Andhra Pradesh</span>
+          </div>
+        </div>
+
+        <span className={styles.portalBadge}>
+          <svg aria-hidden="true" height="13" viewBox="0 0 24 24" width="13">
+            <path
+              d="M12 2a4 4 0 0 0-4 4v3H7a1 1 0 0 0-1 1v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-9a1 1 0 0 0-1-1h-1V6a4 4 0 0 0-4-4Zm-2 7V6a2 2 0 1 1 4 0v3Z"
+              fill="currentColor"
+            />
+          </svg>
+          Campus Academic Portal
+        </span>
+      </header>
+
       <main className={styles.main}>
         <section
           aria-labelledby="resource-hub-title"
-          className={styles.loginContent}
+          className={styles.card}
         >
           <div aria-hidden="true" className={styles.resourceLogo}>
             RH
           </div>
           <h1 className={styles.heading} id="resource-hub-title">
-            Resource Hub
+            Welcome to Resource Hub
           </h1>
           <p className={styles.description}>
-            Sign in to access curated notes, sheets, and project resources
-            shared by the Coding Club community.
+            Sign in to access curated notes, cheatsheets, and project
+            resources shared by the Coding Club community.
           </p>
 
           <form
@@ -56,7 +92,28 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className={styles.emailNote}>NIT-AP institute email required</p>
+          <p className={styles.emailNote}>
+            <svg
+              aria-hidden="true"
+              className={styles.emailIcon}
+              height="15"
+              viewBox="0 0 24 24"
+              width="15"
+            >
+              <path
+                d="m9.5 12.7 1.8 1.8 3.7-3.9M12 2.5l7 3.1v5.1c0 4.7-3 8.9-7 10.3-4-1.4-7-5.6-7-10.3V5.6l7-3.1Z"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.6"
+              />
+            </svg>
+            NIT-AP institute email required (
+            <span className={styles.emailDomain}>@nitandhra.ac.in</span>)
+          </p>
+
+          <div className={styles.sectionLabelRow}>Platform features</div>
 
           <ul className={styles.features}>
             <li className={styles.feature}>
@@ -66,16 +123,16 @@ export default function LoginPage() {
               >
                 📁
               </span>
-              Curated resources
+              <span className={styles.featureLabel}>Curated resources</span>
             </li>
             <li className={styles.feature}>
               <span
                 aria-hidden="true"
-                className={`${styles.featureIcon} ${styles.violet}`}
+                className={`${styles.featureIcon} ${styles.magenta}`}
               >
                 🔍
               </span>
-              Fast search
+              <span className={styles.featureLabel}>Fast search</span>
             </li>
             <li className={styles.feature}>
               <span
@@ -84,7 +141,7 @@ export default function LoginPage() {
               >
                 ★
               </span>
-              Save &amp; revisit
+              <span className={styles.featureLabel}>Save &amp; revisit</span>
             </li>
           </ul>
 
@@ -96,6 +153,11 @@ export default function LoginPage() {
             for the Resource Hub.
           </p>
         </section>
+
+        <p className={styles.copyright}>
+          © {new Date().getFullYear()} Coding Club • National Institute of
+          Technology Andhra Pradesh
+        </p>
       </main>
     </div>
   );
