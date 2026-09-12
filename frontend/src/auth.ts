@@ -42,12 +42,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return true;
     },
     async redirect({ baseUrl, url }) {
-      if (url === "/login" || url === `${baseUrl}/login`) {
-        return `${baseUrl}/login`;
+      if (url.startsWith("/") && !url.startsWith("//")) {
+        return `${baseUrl}${url}`;
       }
 
-      // Keep the default post-sign-in destination on the home page.
-      return `${baseUrl}/home`;
+      try {
+        const requestedUrl = new URL(url);
+        if (requestedUrl.origin === new URL(baseUrl).origin) {
+          return requestedUrl.toString();
+        }
+      } catch {
+        // Fall back to the application origin for malformed URLs.
+      }
+
+      return baseUrl;
     },
   },
   pages: {

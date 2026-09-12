@@ -1,11 +1,17 @@
-import { Navbar } from "@/components/layout/Navbar";
+import { auth } from "@/auth";
+import { redirect } from "next/navigation";
 
 import styles from "./page.module.css";
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const session = await auth();
+
+  if (session) {
+    redirect("/home");
+  }
+
   return (
     <div className={styles.page}>
-      <Navbar />
       <main className={styles.main}>
         <section
           aria-labelledby="resource-hub-title"
