@@ -10,5 +10,6 @@
             "username": "postgres",
             "database": "ResourceHub"
         }
-    ]
+    ],
+    "prisma.pinToPrisma6": true
 }
