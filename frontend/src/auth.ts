@@ -41,8 +41,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
       return true;
     },
-    async redirect({ baseUrl }) {
-      // After sign-in, always redirect to the home page
+    async redirect({ baseUrl, url }) {
+      if (url === "/login" || url === `${baseUrl}/login`) {
+        return `${baseUrl}/login`;
+      }
+
+      // Keep the default post-sign-in destination on the home page.
       return `${baseUrl}/home`;
     },
   },

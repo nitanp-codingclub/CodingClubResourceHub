@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
@@ -10,7 +11,7 @@ import styles from "./Navbar.module.css";
 const navigationItems = [
   { label: "Home", href: "/home" },
   { label: "Browse", href: "/browse" },
-  
+  { label: "Create Resource", href: "/create" },
 ];
 
 export function Navbar() {
@@ -52,9 +53,13 @@ export function Navbar() {
           ))}
         </div>
 
-        <Link className={styles.createButton} href="/create">
-          + Create Resource
-        </Link>
+        <button
+          className={styles.logoutButton}
+          onClick={() => signOut({ callbackUrl: "/login" })}
+          type="button"
+        >
+          Log out
+        </button>
 
         <button
           aria-expanded={menuOpen}
@@ -82,13 +87,16 @@ export function Navbar() {
               {item.label}
             </Link>
           ))}
-          <Link
-            className={styles.mobileCreateButton}
-            href="/create"
-            onClick={() => setMenuOpen(false)}
+          <button
+            className={styles.mobileLogoutButton}
+            onClick={() => {
+              setMenuOpen(false);
+              void signOut({ callbackUrl: "/login" });
+            }}
+            type="button"
           >
-            + Create Resource
-          </Link>
+            Log out
+          </button>
         </div>
       )}
     </header>
