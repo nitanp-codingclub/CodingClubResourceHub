@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { saveFileLocally, StoredFile } from "@/lib/storage";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
+import { Prisma } from "@prisma/client";
 
 export async function POST(request: Request)
 {
@@ -56,7 +57,7 @@ export async function POST(request: Request)
       		}
     	}
 
-    	const newResource = await db.$transaction(async (tx) => {
+    	const newResource = await db.$transaction(async (tx: Prisma.TransactionClient) => {
 	    
 			const tagConnections = await Promise.all(
         		uniqueTagNames.map(async (tagName) => {
