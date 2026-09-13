@@ -1,5 +1,6 @@
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import crypto from "node:crypto";
 
 export type StoredFile =
 {
@@ -17,8 +18,15 @@ export async function saveFileLocally(file: File): Promise<StoredFile>
 	const uploadDir = path.join(process.cwd(), "public", "uploads");
 	await mkdir(uploadDir, { recursive: true });
 
-	const safeFileName = `${Date.now()}-${file.name.replace(/\s+/g, "_")}`;
-	const filePath = path.join(uploadDir, safeFileName);
+	const sanitizedOriginalName = path.basename(file.name).replace(/[^a-zA-Z0-9.-]/g, "_");
+
+	const storedFileName = `${crypto.randomUUID()}-${sanitizedOriginalName}`;
+	const filePath = path.join(uploadDir, storedFileName);
+
+	if (!filePath.startsWith(uploadDir))
+	{
+		throw new Error("Invalid file path detected");
+	}
 
 	await writeFile(filePath, buffer);
 
@@ -26,6 +34,6 @@ export async function saveFileLocally(file: File): Promise<StoredFile>
     	fileName: file.name,
     	fileType: file.type || "application/octet-stream",
     	fileSize: BigInt(file.size),
-    	storageKey: `/uploads/${safeFileName}`,
+    	storageKey: `/uploads/${storedFileName}`,
  	};
 }
