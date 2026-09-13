@@ -33,8 +33,6 @@ export async function createResource(
 ): Promise<CreateResourceResult> {
   const formData = new FormData();
   formData.append("title", payload.title);
-  const userId = (payload as { uploadedBy?: string }).uploadedBy || "00000000-0000-0000-0000-000000000001";
-  formData.append("uploaded_by", userId);
   payload.tags.forEach((tag) => formData.append("tags", tag));
   payload.links.forEach((link) => formData.append("links", link));
   for (const file of payload.files) {

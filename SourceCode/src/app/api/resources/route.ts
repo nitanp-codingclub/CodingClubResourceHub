@@ -1,17 +1,32 @@
 import { NextResponse } from "next/server";
 import { saveFileLocally, StoredFile } from "@/lib/storage";
 import { db } from "@/lib/db";
+import { auth } from "@/auth";
 
 export async function POST(request: Request)
 {
 	try
 	{
+		const session = await auth();
+		const uploadedBy = session?.user?.id;
+
+		if (!uploadedBy)
+		{
+			return NextResponse.json(
+				{
+					error: "Unauthorised. Please sign in to upload resources."
+				},
+				{
+					status: 401
+				}
+			);
+		}
+
 		const formData = await request.formData();
 
 		const title = formData.get("title") as string;
-		const uploadedBy = formData.get("uploaded_by") as string;
 		const folderId = (formData.get("folder_id") as string) || null;
-		const tagNames = formData.getAll("tags") as string[];
+		const rawTagNames = formData.getAll("tags") as string[];
 		const links = formData.getAll("links") as string[];
 		const files = formData.getAll("files") as File[];
 
@@ -27,6 +42,10 @@ export async function POST(request: Request)
 			);
 		}
 
+		const uniqueTagNames = Array.from(
+			new Set(rawTagNames.map((t) => t.trim().toLowerCase()))
+		).filter(Boolean);
+
     	const savedFiles: StoredFile[] = [];
     	for (const file of files)
 		{
@@ -40,14 +59,14 @@ export async function POST(request: Request)
     	const newResource = await db.$transaction(async (tx) => {
 	    
 			const tagConnections = await Promise.all(
-        		tagNames.map(async (tagName) => {
+        		uniqueTagNames.map(async (tagName) => {
         			const tag = await tx.tags.upsert({
             			where: {
-							name: tagName.trim() 
+							name: tagName
 						},
             			update: {},
             			create: {
-							name: tagName.trim()
+							name: tagName
 						},
           			});
           			return tag.tag_id;
