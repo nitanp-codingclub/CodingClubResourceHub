@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../lib/prisma';
+import prisma from '../../../frontend/src/lib/prisma';
 
 const router = Router();
 

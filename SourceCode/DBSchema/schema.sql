@@ -1,6 +1,6 @@
-CREATE DATABASE "ResourceHub";
+CREATE DATABASE "ResourceHubDB";
 
-\connect ResourceHub;
+\connect ResourceHubDB;
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 

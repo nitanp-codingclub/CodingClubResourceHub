@@ -11,15 +11,13 @@ import type {
   ResourceSummary,
 } from "@/types/resource";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-
 // GET /api/resources
 // NOTE: this backend route does not exist yet. Falls back to mock data
 // (src/data/mockResources.ts) so the Browse page has a full catalog to
 // search/filter/sort against.
 export async function fetchResources(): Promise<ResourceSummary[]> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/resources`);
+    const response = await fetch(`/api/resources`);
     if (!response.ok) throw new Error("Resources endpoint unavailable");
     return await response.json();
   } catch {
@@ -35,14 +33,16 @@ export async function createResource(
 ): Promise<CreateResourceResult> {
   const formData = new FormData();
   formData.append("title", payload.title);
-  formData.append("tags", JSON.stringify(payload.tags));
-  formData.append("links", JSON.stringify(payload.links));
+  const userId = (payload as { uploadedBy?: string }).uploadedBy || "00000000-0000-0000-0000-000000000001";
+  formData.append("uploaded_by", userId);
+  payload.tags.forEach((tag) => formData.append("tags", tag));
+  payload.links.forEach((link) => formData.append("links", link));
   for (const file of payload.files) {
     formData.append("files", file, file.name);
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}/api/resources`, {
+    const response = await fetch(`/api/resources`, {
       method: "POST",
       body: formData,
     });
@@ -56,7 +56,7 @@ export async function createResource(
     }
 
     const data = await response.json().catch(() => null);
-    return { success: true, resourceId: data?.resource_id };
+    return { success: true, resourceId: data?.data?.resource_id };
   } catch {
     return {
       success: false,
@@ -71,7 +71,7 @@ export async function createResource(
 // Swap the catch branch out once the endpoint is live.
 export async function fetchSavedResources(): Promise<ResourceSummary[]> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/resources/saved`);
+    const response = await fetch(`/api/resources/saved`);
     if (!response.ok) throw new Error("Saved resources endpoint unavailable");
     return await response.json();
   } catch {
@@ -84,7 +84,7 @@ export async function fetchSavedResources(): Promise<ResourceSummary[]> {
 // (src/data/mockResources.ts) so the Home page has something to render.
 export async function fetchRecentlyViewedResources(): Promise<ResourceSummary[]> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/resources/recent`);
+    const response = await fetch(`/api/resources/recent`);
     if (!response.ok) throw new Error("Recently viewed endpoint unavailable");
     return await response.json();
   } catch {
@@ -100,7 +100,7 @@ export async function searchResources(query: string): Promise<ResourceSummary[]>
   if (!query.trim()) return [];
   try {
     const response = await fetch(
-      `${API_BASE_URL}/api/resources/search?q=${encodeURIComponent(query)}`,
+      `/api/resources/search?q=${encodeURIComponent(query)}`,
     );
     if (!response.ok) throw new Error("Search endpoint unavailable");
     return await response.json();
@@ -115,7 +115,7 @@ export async function searchResources(query: string): Promise<ResourceSummary[]>
 // be found in either source, which the page treats as a 404.
 export async function fetchResourceById(id: string): Promise<ResourceDetail | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/resources/${id}`);
+    const response = await fetch(`/api/resources/${id}`);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error("Resource detail endpoint unavailable");
     return await response.json();
@@ -133,7 +133,7 @@ export async function toggleSavedResource(
   nextSavedState: boolean,
 ): Promise<{ success: boolean }> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/resources/${id}/save`, {
+    const response = await fetch(`/api/resources/${id}/save`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ saved: nextSavedState }),
