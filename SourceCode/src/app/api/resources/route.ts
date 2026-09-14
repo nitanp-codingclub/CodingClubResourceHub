@@ -24,9 +24,7 @@ export async function POST(request: Request)
 		}
 
 		const formData = await request.formData();
-
 		const title = formData.get("title") as string;
-		const folderId = (formData.get("folder_id") as string) || null;
 		const rawTagNames = formData.getAll("tags") as string[];
 		const links = formData.getAll("links") as string[];
 		const files = formData.getAll("files") as File[];
@@ -59,6 +57,12 @@ export async function POST(request: Request)
 
     	const newResource = await db.$transaction(async (tx: Prisma.TransactionClient) => {
 	    
+			const folder = await tx.folders.create({
+				data: {
+					name: title.trim()
+				},
+			})
+
 			const tagConnections = await Promise.all(
         		uniqueTagNames.map(async (tagName) => {
         			const tag = await tx.tags.upsert({
@@ -76,9 +80,8 @@ export async function POST(request: Request)
 
     		return await tx.resources.create({
         		data: {
-        			title: title.trim(),
+        			folder_id: folder.folder_id,
         			uploaded_by: uploadedBy,
-        			folder_id: folderId,
 		    	    resource_files: {
             			create: savedFiles.map((file) => ({
             				file_name: file.fileName,
@@ -122,6 +125,70 @@ export async function POST(request: Request)
     	return NextResponse.json(
       		{ 
 				error: "Failed to process resource creation." 
+			},
+      		{
+				status: 500
+			}
+    	);
+  	}
+}
+
+export async function GET()
+{
+	try
+	{
+		const session = await auth();
+		const currentUserId = session?.user?.id;
+
+		const resources = await db.resources.findMany({
+			include: {
+				folders: true,
+				users: {
+					select: { 
+						name: true, 
+						avatar_url: true 
+					},
+				},
+				resource_files: true,
+				external_links: true,
+				resource_tags: {
+					include: { 
+						tags: true 
+					},
+				},
+				saved_resources: currentUserId
+					? {
+						where: {
+							user_id: currentUserId
+						}
+					}
+					: false,
+			},
+			orderBy: { 
+				created_at: "desc" 
+			},
+   		});
+
+    	const formattedResources = resources.map((resource) => ({
+    		id: resource.resource_id,
+    		title: resource.folders.name,
+    		author: resource.users.name,
+    		authorAvatar: resource.users.avatar_url,
+    		tags: resource.resource_tags.map((rt) => rt.tags.name),
+    		filesCount: resource.resource_files.length,
+    		linksCount: resource.external_links.length,
+			savedByCurrentUser: Boolean(resource.saved_resources?.length),
+    		createdAt: resource.created_at,
+    	}));
+
+    	return NextResponse.json(formattedResources);
+  	} 
+	catch (error) 
+	{
+    	console.error("Failed to fetch resources:", error);
+    	return NextResponse.json(
+    		{
+				error: "Failed to fetch resources." 
 			},
       		{
 				status: 500
