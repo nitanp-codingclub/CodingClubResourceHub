@@ -17,7 +17,10 @@ import type {
 // search/filter/sort against.
 export async function fetchResources(): Promise<ResourceSummary[]> {
   try {
-    const response = await fetch(`/api/resources`);
+    const baseUrl = typeof window === "undefined" ? process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000" : ""; // I should deal with this later lmfao
+    const response = await fetch(`${baseUrl}/api/resources`,{
+      cache: "no-store",
+    });
     if (!response.ok) throw new Error("Resources endpoint unavailable");
     return await response.json();
   } catch {

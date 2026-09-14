@@ -3,6 +3,7 @@ import { saveFileLocally, StoredFile } from "@/lib/storage";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { Prisma } from "@prisma/client";
+import { getFriendlyFileType } from "@/lib/utils";
 
 export async function POST(request: Request)
 {
@@ -85,7 +86,7 @@ export async function POST(request: Request)
 		    	    resource_files: {
             			create: savedFiles.map((file) => ({
             				file_name: file.fileName,
-           		 			file_type: file.fileType,
+           		 			file_type: file.fileName.split(".").pop()?.toLowerCase() || file.fileType,
            		 			file_size: file.fileSize,
            		 			storage_key: file.storageKey,
             			})),
@@ -175,6 +176,9 @@ export async function GET()
     		author: resource.users.name,
     		authorAvatar: resource.users.avatar_url,
     		tags: resource.resource_tags.map((rt) => rt.tags.name),
+			fileTypes: resource.resource_files.map((file) =>
+			getFriendlyFileType(file.file_type || "", file.file_name)
+			),
     		filesCount: resource.resource_files.length,
     		linksCount: resource.external_links.length,
 			savedByCurrentUser: Boolean(resource.saved_resources?.length),

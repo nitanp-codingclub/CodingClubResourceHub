@@ -8,8 +8,10 @@ import type { ResourceFileType, ResourceSummary } from "@/types/resource";
 
 import styles from "./ResourceCard.module.css";
 
-function iconForResource(fileTypes: ResourceFileType[]) {
-  return FILE_TYPE_ICON[fileTypes[0]] ?? "📁";
+function iconForResource(fileTypes: ResourceFileType[]) 
+{
+	const primary = fileTypes?.[0];
+	return primary ? FILE_TYPE_ICON[primary] ?? "📁" : "📁";
 }
 
 export type ResourceCardProps = ResourceSummary & {
