@@ -40,6 +40,8 @@ export function ResourceCard({
     }
   };
 
+  const uniqueFileTypes = Array.from(new Set(fileTypes));
+
   return (
     <article
       className={styles.card}
@@ -91,7 +93,7 @@ export function ResourceCard({
         <span className={styles.metaLabel}>Consists Of:</span>
 
         <div className={styles.badgeGroup}>
-          {fileTypes.map((type) => (
+          {uniqueFileTypes.map((type) => (
             <span className={styles.fileBadge} key={type}>
               {type.toUpperCase()}
             </span>
