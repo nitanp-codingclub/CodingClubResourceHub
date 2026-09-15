@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ResourceCard } from "@/components/resources/ResourceCard";
+import { toggleSavedResource } from "@/lib/api";
 import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
@@ -37,13 +38,31 @@ export function HomeContent({
   const [tagFilter, setTagFilter] = useState(ALL_TAGS);
   const [sortBy, setSortBy] = useState<SortOption>("title-asc");
 
-  function toggleSave(id: string) {
-    const toggle = (resource: ResourceSummary) =>
+  async function toggleSave(id: string) {
+    const allResources = [...saved, ...recent];
+    const target = allResources.find((r) => r.id === id);
+    if (!target) return;
+    const nextSavedState = !target.savedByCurrentUser;
+
+    const applyToggle = (resource: ResourceSummary) =>
       resource.id === id
-        ? { ...resource, savedByCurrentUser: !resource.savedByCurrentUser }
+        ? { ...resource, savedByCurrentUser: nextSavedState }
         : resource;
-    setSaved((current) => current.map(toggle));
-    setRecent((current) => current.map(toggle));
+
+    // Optimistic update
+    setSaved((current) => current.map(applyToggle));
+    setRecent((current) => current.map(applyToggle));
+
+    const result = await toggleSavedResource(id, nextSavedState);
+    if (!result.success) {
+      // Revert on failure
+      const revert = (resource: ResourceSummary) =>
+        resource.id === id
+          ? { ...resource, savedByCurrentUser: !nextSavedState }
+          : resource;
+      setSaved((current) => current.map(revert));
+      setRecent((current) => current.map(revert));
+    }
   }
 
   const normalizedQuery = searchQuery.trim().toLowerCase();

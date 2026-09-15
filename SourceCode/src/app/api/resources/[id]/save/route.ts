@@ -1,0 +1,66 @@
+import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { db } from "@/lib/db";
+
+// POST /api/resources/:id/save
+// Toggles the saved state of a resource for the current user.
+// Body: { saved: boolean }
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const session = await auth();
+    const userId = session?.user?.id;
+
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Unauthorised. Please sign in to save resources." },
+        { status: 401 },
+      );
+    }
+
+    const { id: resourceId } = await params;
+    const body = await request.json().catch(() => ({}));
+    const shouldSave = body?.saved !== false; // default to saving if not specified
+
+    if (shouldSave) {
+      // Upsert so double-saves are idempotent
+      await db.saved_resources.upsert({
+        where: {
+          user_id_resource_id: {
+            user_id: userId,
+            resource_id: resourceId,
+          },
+        },
+        update: {},
+        create: {
+          user_id: userId,
+          resource_id: resourceId,
+        },
+      });
+    } else {
+      // Delete — ignore if record doesn't exist
+      await db.saved_resources
+        .delete({
+          where: {
+            user_id_resource_id: {
+              user_id: userId,
+              resource_id: resourceId,
+            },
+          },
+        })
+        .catch(() => {
+          // Record may not exist; that's fine
+        });
+    }
+
+    return NextResponse.json({ success: true, saved: shouldSave });
+  } catch (error) {
+    console.error("Toggle save error:", error);
+    return NextResponse.json(
+      { error: "Failed to update saved state." },
+      { status: 500 },
+    );
+  }
+}

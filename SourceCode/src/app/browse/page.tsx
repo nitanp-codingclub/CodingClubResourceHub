@@ -1,9 +1,9 @@
-import { fetchResources } from "@/lib/api";
+import { fetchAllResourcesFromDB } from "@/lib/queries";
 
 import { BrowseContent } from "./BrowseContent";
 
 export default async function BrowsePage() {
-  const resources = await fetchResources();
+  const resources = await fetchAllResourcesFromDB();
 
   return <BrowseContent initialResources={resources} />;
 }

@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
-import { fetchRecentlyViewedResources, fetchSavedResources } from "@/lib/api";
+import { fetchSavedResourcesFromDB } from "@/lib/queries";
+import { mockRecentlyViewedResources } from "@/data/mockResources";
 
 import { HomeContent } from "./HomeContent";
 
@@ -8,8 +9,9 @@ export default async function HomePage() {
   const userName = session?.user?.name ?? undefined;
 
   const [savedResources, recentResources] = await Promise.all([
-    fetchSavedResources(),
-    fetchRecentlyViewedResources(),
+    fetchSavedResourcesFromDB(),
+    // Recently viewed doesn't have a backend yet — use mock data for now
+    Promise.resolve(mockRecentlyViewedResources),
   ]);
 
   return (

@@ -67,12 +67,15 @@ export async function createResource(
 }
 
 // GET /api/resources/saved
-// NOTE: this backend route does not exist yet. Falls back to mock data
-// (src/data/mockResources.ts) so the Home page has something to render.
-// Swap the catch branch out once the endpoint is live.
+// Returns resources the current user has saved. Uses an absolute base URL
+// so this function works when called from a server component as well as
+// from the client.
 export async function fetchSavedResources(): Promise<ResourceSummary[]> {
   try {
-    const response = await fetch(`/api/resources/saved`);
+    const baseUrl = typeof window === "undefined" ? process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000" : "";
+    const response = await fetch(`${baseUrl}/api/resources/saved`, {
+      cache: "no-store",
+    });
     if (!response.ok) throw new Error("Saved resources endpoint unavailable");
     return await response.json();
   } catch {
@@ -85,7 +88,10 @@ export async function fetchSavedResources(): Promise<ResourceSummary[]> {
 // (src/data/mockResources.ts) so the Home page has something to render.
 export async function fetchRecentlyViewedResources(): Promise<ResourceSummary[]> {
   try {
-    const response = await fetch(`/api/resources/recent`);
+    const baseUrl = typeof window === "undefined" ? process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000" : "";
+    const response = await fetch(`${baseUrl}/api/resources/recent`, {
+      cache: "no-store",
+    });
     if (!response.ok) throw new Error("Recently viewed endpoint unavailable");
     return await response.json();
   } catch {
@@ -126,9 +132,8 @@ export async function fetchResourceById(id: string): Promise<ResourceDetail | nu
 }
 
 // POST /api/resources/:id/save (toggle)
-// NOTE: this backend route does not exist yet. Callers should treat the
-// resolved value as optimistic and revert their local state if it comes
-// back false.
+// Sends { saved: boolean } to the backend. Returns { success: false } on
+// failure so callers can revert their optimistic UI update.
 export async function toggleSavedResource(
   id: string,
   nextSavedState: boolean,
@@ -142,7 +147,6 @@ export async function toggleSavedResource(
     if (!response.ok) throw new Error("Save endpoint unavailable");
     return { success: true };
   } catch {
-    // Backend not ready yet — let the UI proceed optimistically.
-    return { success: true };
+    return { success: false };
   }
 }
