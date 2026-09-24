@@ -1,0 +1,53 @@
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.skeletonHeading,
+.skeletonSubheading,
+.skeletonToolbar,
+.skeletonCard {
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.08);
+  animation: pulse 1400ms ease-in-out infinite;
+}
+
+.skeletonHeading {
+  width: min(100%, 260px);
+  height: 30px;
+  margin-bottom: 10px;
+}
+
+.skeletonSubheading {
+  width: min(100%, 420px);
+  height: 14px;
+  margin-bottom: 28px;
+}
+
+.skeletonToolbar {
+  height: 72px;
+  margin-bottom: 32px;
+  border-radius: 14px;
+}
+
+.skeletonGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.skeletonCard {
+  height: 168px;
+  border-radius: 16px;
+}
+
+@media (max-width: 760px) {
+  .skeletonGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

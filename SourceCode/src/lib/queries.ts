@@ -104,3 +104,63 @@ export async function fetchSavedResourcesFromDB(): Promise<ResourceSummary[]> {
     savedByCurrentUser: true,
   }));
 }
+
+export async function fetchRecentlyViewedResourcesFromDB(): Promise<
+  ResourceSummary[]
+> {
+  const session = await auth();
+  const currentUserId = session?.user?.id;
+
+  if (!currentUserId) return [];
+
+  const rows = await db.recently_viewed.findMany({
+    where: { user_id: currentUserId },
+    orderBy: { viewed_at: "desc" },
+    include: {
+      resources: {
+        include: {
+          folders: true,
+          users: { select: { name: true, avatar_url: true } },
+          resource_files: true,
+          external_links: true,
+          resource_tags: { include: { tags: true } },
+          saved_resources: { where: { user_id: currentUserId } },
+        },
+      },
+    },
+  });
+
+  return rows.map(({ resources: r }) => ({
+    id: r.resource_id,
+    title: r.folders.name,
+    author: r.users.name,
+    fileTypes: r.resource_files.map((f) =>
+      getFriendlyFileType(f.file_type ?? "", f.file_name),
+    ) as ResourceSummary["fileTypes"],
+    tags: r.resource_tags.map((rt) => rt.tags.name),
+    savedByCurrentUser: Boolean(r.saved_resources?.length),
+  }));
+}
+
+export async function recordRecentView(userId: string, resourceId: string): Promise<void> {
+  try {
+    await db.recently_viewed.upsert({
+      where: {
+        user_id_resource_id: {
+          user_id: userId,
+          resource_id: resourceId,
+        },
+      },
+      update: {
+        viewed_at: new Date(),
+      },
+      create: {
+        user_id: userId,
+        resource_id: resourceId,
+        viewed_at: new Date(),
+      },
+    });
+  } catch (error) {
+    console.error("Error recording recent view:", error);
+  }
+}
