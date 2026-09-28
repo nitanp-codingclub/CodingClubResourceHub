@@ -8,16 +8,32 @@ type ResourceFileItemProps = { type: ResourceFileType; label: string; url: strin
 export function ResourceFileItem({ type, label, url }: ResourceFileItemProps) {
   const isExternalLink = type === "link";
   return (
-    <a
-      className={styles.item}
-      href={url}
-      rel={isExternalLink ? "noopener noreferrer" : undefined}
-      target={isExternalLink ? "_blank" : undefined}
-    >
-      <span aria-hidden="true" className={styles.icon}>{FILE_TYPE_ICON[type]}</span>
-      <span className={styles.badge}>{type.toUpperCase()}</span>
-      <span className={styles.label}>{label}</span>
-      <span aria-hidden="true" className={styles.openIndicator}>{isExternalLink ? "↗" : "⇩"}</span>
-    </a>
+    <div className={styles.item}>
+      {/* The whole row is clickable: this link's ::after stretches over the row. */}
+      <a
+        aria-label={`View ${label}`}
+        className={styles.viewLink}
+        href={url}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        <span aria-hidden="true" className={styles.icon}>{FILE_TYPE_ICON[type] ?? "📄"}</span>
+        <span className={styles.badge}>{type.toUpperCase()}</span>
+        <span className={styles.label}>{label}</span>
+      </a>
+      {isExternalLink ? (
+        <span aria-hidden="true" className={styles.openIndicator}>↗</span>
+      ) : (
+        <a
+          aria-label={`Download ${label}`}
+          className={styles.downloadButton}
+          download={label}
+          href={url}
+          title="Download"
+        >
+          ⇩
+        </a>
+      )}
+    </div>
   );
 }

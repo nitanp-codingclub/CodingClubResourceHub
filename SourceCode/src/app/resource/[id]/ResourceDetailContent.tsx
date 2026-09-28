@@ -61,7 +61,7 @@ export function ResourceDetailContent({ resource }: { resource: ResourceDetail }
             <section aria-labelledby="actions-heading" className={styles.card}>
               <h2 className={styles.cardTitle} id="actions-heading">Actions</h2>
               <div className={styles.actionsList}>
-                <a className={styles.primaryAction} href="#consists-of">Open folder</a>
+                {resource.files.length > 0 && <a className={styles.primaryAction} download href={`/api/resources/${resource.id}/download`}>Download zip</a>}
                 <button aria-pressed={isSaved} className={`${styles.secondaryAction} ${isSaved ? styles.secondaryActionActive : ""}`} disabled={isSaving} onClick={handleToggleSave} type="button"><span aria-hidden="true">{isSaved ? "★" : "☆"}</span>{isSaved ? "Saved" : "Save"}</button>
               </div>
             </section>

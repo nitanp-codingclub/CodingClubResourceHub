@@ -1,3 +1,5 @@
+import type { ResourceFileType } from "@/types/resource";
+
 export function cn(...classes: Array<string | false | null | undefined>) {
 	return classes.filter(Boolean).join(" ");
 }
@@ -64,4 +66,22 @@ export function getFriendlyFileType(rawType: string, fileName?: string): string
 	if (!clean.includes("/")) return clean.toUpperCase();
 
 	return "FILE";
+}
+
+// Maps the friendly type from getFriendlyFileType (e.g. "PDF", "DOCX") onto the
+// lowercase ResourceFileType values the UI components expect.
+export function toResourceFileType(friendlyType: string): ResourceFileType
+{
+	switch (friendlyType.toLowerCase())
+	{
+		case "pdf": return "pdf";
+		case "doc":
+		case "docx": return "doc";
+		case "ppt":
+		case "pptx": return "ppt";
+		case "xls":
+		case "xlsx":
+		case "csv": return "xls";
+		default: return "txt";
+	}
 }
