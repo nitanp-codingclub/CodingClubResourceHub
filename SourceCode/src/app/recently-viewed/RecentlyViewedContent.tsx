@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ResourceCard } from "@/components/resources/ResourceCard";
+import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
 import { toggleSavedResource } from "@/lib/api";
 import type { ResourceSummary } from "@/types/resource";
 
@@ -18,7 +19,6 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 ];
 
 const ALL_AUTHORS = "__all_authors__";
-const ALL_TAGS = "__all_tags__";
 
 type RecentlyViewedContentProps = {
   initialResources: ResourceSummary[];
@@ -30,7 +30,7 @@ export function RecentlyViewedContent({
   const [resources, setResources] = useState(initialResources);
   const [searchQuery, setSearchQuery] = useState("");
   const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
-  const [tagFilter, setTagFilter] = useState(ALL_TAGS);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>("title-asc");
 
   const authors = useMemo(() => {
@@ -46,7 +46,7 @@ export function RecentlyViewedContent({
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
     authorFilter !== ALL_AUTHORS ||
-    tagFilter !== ALL_TAGS;
+    selectedTags.length > 0;
 
   const visibleResources = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -61,8 +61,10 @@ export function RecentlyViewedContent({
       const matchesAuthor =
         authorFilter === ALL_AUTHORS || resource.author === authorFilter;
 
-      const matchesTag =
-        tagFilter === ALL_TAGS || resource.tags.includes(tagFilter);
+      // Multi-tag filtering: a resource must have every selected tag.
+      const matchesTag = selectedTags.every((tag) =>
+        resource.tags.includes(tag),
+      );
 
       return matchesQuery && matchesAuthor && matchesTag;
     });
@@ -72,12 +74,12 @@ export function RecentlyViewedContent({
         ? a.title.localeCompare(b.title)
         : b.title.localeCompare(a.title),
     );
-  }, [resources, searchQuery, authorFilter, tagFilter, sortBy]);
+  }, [resources, searchQuery, authorFilter, selectedTags, sortBy]);
 
   function resetFilters() {
     setSearchQuery("");
     setAuthorFilter(ALL_AUTHORS);
-    setTagFilter(ALL_TAGS);
+    setSelectedTags([]);
   }
 
   async function handleToggleSave(id: string) {
@@ -155,19 +157,11 @@ export function RecentlyViewedContent({
               ))}
             </select>
 
-            <select
-              aria-label="Filter by tag"
-              className={styles.filterSelect}
-              onChange={(event) => setTagFilter(event.target.value)}
-              value={tagFilter}
-            >
-              <option value={ALL_TAGS}>All tags</option>
-              {tags.map((tag) => (
-                <option key={tag} value={tag}>
-                  {tag}
-                </option>
-              ))}
-            </select>
+            <TagMultiSelect
+              onChange={setSelectedTags}
+              selected={selectedTags}
+              tags={tags}
+            />
 
             {hasActiveFilters && (
               <button

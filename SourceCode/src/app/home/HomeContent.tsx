@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ResourceCard } from "@/components/resources/ResourceCard";
+import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
 import { toggleSavedResource } from "@/lib/api";
 import type { ResourceSummary } from "@/types/resource";
 
@@ -20,7 +21,6 @@ type HomeContentProps = {
 type SortOption = "title-asc" | "title-desc";
 
 const ALL_AUTHORS = "__all_authors__";
-const ALL_TAGS = "__all_tags__";
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: "title-asc", label: "Title A → Z" },
   { value: "title-desc", label: "Title Z → A" },
@@ -35,7 +35,7 @@ export function HomeContent({
   const [saved, setSaved] = useState(savedResources);
   const [recent, setRecent] = useState(recentResources);
   const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
-  const [tagFilter, setTagFilter] = useState(ALL_TAGS);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>("title-asc");
 
   async function toggleSave(id: string) {
@@ -86,24 +86,36 @@ export function HomeContent({
   );
   const visibleSavedResources = useMemo(
     () =>
-      filterResources(saved, normalizedQuery, authorFilter, tagFilter, sortBy),
-    [saved, normalizedQuery, authorFilter, tagFilter, sortBy],
+      filterResources(
+        saved,
+        normalizedQuery,
+        authorFilter,
+        selectedTags,
+        sortBy,
+      ),
+    [saved, normalizedQuery, authorFilter, selectedTags, sortBy],
   );
   const visibleRecentResources = useMemo(
     () =>
-      filterResources(recent, normalizedQuery, authorFilter, tagFilter, sortBy),
-    [recent, normalizedQuery, authorFilter, tagFilter, sortBy],
+      filterResources(
+        recent,
+        normalizedQuery,
+        authorFilter,
+        selectedTags,
+        sortBy,
+      ),
+    [recent, normalizedQuery, authorFilter, selectedTags, sortBy],
   );
   const hasActiveFilters =
     normalizedQuery !== "" ||
     authorFilter !== ALL_AUTHORS ||
-    tagFilter !== ALL_TAGS;
+    selectedTags.length > 0;
   const firstName = userName?.split(" ")[0];
 
   function resetFilters() {
     setSearchQuery("");
     setAuthorFilter(ALL_AUTHORS);
-    setTagFilter(ALL_TAGS);
+    setSelectedTags([]);
   }
 
   return (
@@ -155,19 +167,11 @@ export function HomeContent({
                 </option>
               ))}
             </select>
-            <select
-              aria-label="Filter by tag"
-              className={styles.filterSelect}
-              onChange={(event) => setTagFilter(event.target.value)}
-              value={tagFilter}
-            >
-              <option value={ALL_TAGS}>All tags</option>
-              {tags.map((tag) => (
-                <option key={tag} value={tag}>
-                  {tag}
-                </option>
-              ))}
-            </select>
+            <TagMultiSelect
+              onChange={setSelectedTags}
+              selected={selectedTags}
+              tags={tags}
+            />
             {hasActiveFilters && (
               <button
                 className={styles.resetButton}
@@ -212,7 +216,7 @@ function filterResources(
   resources: ResourceSummary[],
   query: string,
   authorFilter: string,
-  tagFilter: string,
+  selectedTags: string[],
   sortBy: SortOption,
 ) {
   return resources
@@ -223,7 +227,7 @@ function filterResources(
           resource.author.toLowerCase().includes(query) ||
           resource.tags.some((tag) => tag.toLowerCase().includes(query))) &&
         (authorFilter === ALL_AUTHORS || resource.author === authorFilter) &&
-        (tagFilter === ALL_TAGS || resource.tags.includes(tagFilter)),
+        selectedTags.every((tag) => resource.tags.includes(tag)),
     )
     .sort((a, b) =>
       sortBy === "title-asc"
