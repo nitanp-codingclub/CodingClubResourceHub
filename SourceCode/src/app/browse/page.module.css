@@ -150,6 +150,20 @@
   font-size: 0.8rem;
 }
 
+.browseLink {
+  color: #93c5fd;
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.browseLink:hover,
+.browseLink:focus-visible {
+  color: #dbeafe;
+  text-decoration: underline;
+  outline: none;
+}
+
 @media (max-width: 760px) {
   .grid {
     grid-template-columns: minmax(0, 1fr);
