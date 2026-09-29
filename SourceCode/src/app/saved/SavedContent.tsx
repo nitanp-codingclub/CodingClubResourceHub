@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -203,6 +204,11 @@ export function SavedContent({ initialResources }: SavedContentProps) {
               >
                 Clear filters
               </button>
+            )}
+            {!hasActiveFilters && (
+              <Link className={styles.browseLink} href="/browse">
+                Browse Resources <span aria-hidden="true">→</span>
+              </Link>
             )}
           </div>
         )}
