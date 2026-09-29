@@ -1,14 +1,9 @@
 import type { ResourceFileType } from "@/types/resource";
+import { formatFileSize } from "@/lib/utils";
 
 import styles from "./ResourceFileItem.module.css";
 
 type ResourceFileItemProps = { type: ResourceFileType; label: string; size?: number; url: string };
-
-function formatFileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 export function ResourceFileItem({ type, label, size, url }: ResourceFileItemProps) {
   const isExternalLink = type === "link";

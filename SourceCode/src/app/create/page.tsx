@@ -4,6 +4,7 @@ import { type ChangeEvent, type DragEvent, useId, useRef, useState } from "react
 
 import { Navbar } from "@/components/layout/Navbar";
 import { createResource } from "@/lib/api";
+import { formatFileSize } from "@/lib/utils";
 import { Footer } from "@/components/layout/Footer";
 import styles from "./page.module.css";
 
@@ -28,12 +29,6 @@ type LinkEntry = {
 function getExtension(fileName: string) {
   const parts = fileName.split(".");
   return parts.length > 1 ? (parts.pop() ?? "").toLowerCase() : "";
-}
-
-function formatFileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function fileIconFor(fileName: string) {

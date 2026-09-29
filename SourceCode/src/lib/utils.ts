@@ -32,6 +32,15 @@ export function formatViewCount(views?: number): string | null {
 	return `${views.toLocaleString()} view${views === 1 ? "" : "s"}`;
 }
 
+export function formatFileSize(fileSize: number): string {
+	const megabyte = 1024 * 1024;
+	if (fileSize > megabyte) {
+		return `${(fileSize / megabyte).toLocaleString(undefined, { maximumFractionDigits: 2 })} MB`;
+	}
+
+	return `${Math.round(fileSize / 1024).toLocaleString()} KB`;
+}
+
 export function getInitials(name?: string): string {
 	if (!name) return "?";
 	const parts = name.trim().split(/\s+/).filter(Boolean);
