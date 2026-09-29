@@ -126,9 +126,12 @@
 }
 
 .contactIcon {
-  flex: 0 0 auto;
-  font-size: 1.08rem;
-  line-height: 1.55;
+  display: grid;
+  width: 20px;
+  height: 24px;
+  flex: 0 0 20px;
+  place-items: center;
+  color: #93c5fd;
 }
 
 .bottomBar {

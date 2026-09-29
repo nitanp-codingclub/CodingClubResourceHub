@@ -3,15 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { FILE_TYPE_ICON } from "@/lib/fileTypeIcons";
+import { FileTypeIcon, StarIcon } from "@/components/ui/Icons";
 import type { ResourceFileType, ResourceSummary } from "@/types/resource";
 
 import styles from "./ResourceCard.module.css";
 
-function iconForResource(fileTypes: ResourceFileType[]) 
-{
-	const primary = fileTypes?.[0];
-	return primary ? FILE_TYPE_ICON[primary] ?? "📁" : "📁";
+function iconForResource(fileTypes: ResourceFileType[]) {
+  return fileTypes?.[0] ?? "txt";
 }
 
 export type ResourceCardProps = ResourceSummary & {
@@ -52,7 +50,7 @@ export function ResourceCard({
     >
       <div className={styles.cardHeader}>
         <span aria-hidden="true" className={styles.icon}>
-          {iconForResource(fileTypes)}
+          <FileTypeIcon type={iconForResource(fileTypes)} />
         </span>
 
         <Link
@@ -80,7 +78,7 @@ export function ResourceCard({
             }}
             type="button"
           >
-            {savedByCurrentUser ? "★" : "☆"}
+            <StarIcon active={savedByCurrentUser === true} />
           </button>
         )}
       </div>

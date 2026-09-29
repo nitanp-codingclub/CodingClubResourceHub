@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { MailIcon, MapPinIcon } from "@/components/ui/Icons";
+
 import styles from "./Footer.module.css";
 
 const quickLinks = [
@@ -106,9 +108,7 @@ export function Footer() {
             <h2 className={styles.columnHeading}>Contact</h2>
 
             <div className={styles.contactRow}>
-              <span aria-hidden="true" className={styles.contactIcon}>
-                📍
-              </span>
+              <MapPinIcon className={styles.contactIcon} />
 
               <span>
                 NIT Andhra Pradesh
@@ -120,9 +120,7 @@ export function Footer() {
             </div>
 
             <div className={styles.contactRow}>
-              <span aria-hidden="true" className={styles.contactIcon}>
-                ✉️
-              </span>
+              <MailIcon className={styles.contactIcon} />
 
               {/* Gmail Compose */}
               <a

@@ -1,4 +1,4 @@
-import { FILE_TYPE_ICON } from "@/lib/fileTypeIcons";
+import { FileTypeIcon } from "@/components/ui/Icons";
 import type { ResourceFileType } from "@/types/resource";
 
 import styles from "./ResourceFileItem.module.css";
@@ -17,7 +17,9 @@ export function ResourceFileItem({ type, label, url }: ResourceFileItemProps) {
         rel="noopener noreferrer"
         target="_blank"
       >
-        <span aria-hidden="true" className={styles.icon}>{FILE_TYPE_ICON[type] ?? "📄"}</span>
+        <span aria-hidden="true" className={styles.icon}>
+          <FileTypeIcon type={type} />
+        </span>
         <span className={styles.badge}>{type.toUpperCase()}</span>
         <span className={styles.label}>{label}</span>
       </a>
