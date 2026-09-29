@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -186,9 +187,13 @@ export function BrowseContent({ initialResources }: BrowseContentProps) {
           </div>
         ) : (
           <div className={styles.emptyState}>
-            <p className={styles.emptyTitle}>No resources found</p>
+            <p className={styles.emptyTitle}>
+              {hasActiveFilters ? "No resources found" : "No resources available yet"}
+            </p>
             <p className={styles.emptyHint}>
-              Try changing your search or filters.
+              {hasActiveFilters
+                ? "Try changing your search or filters."
+                : "Resources will appear here once they are added."}
             </p>
             {hasActiveFilters && (
               <button
@@ -198,6 +203,11 @@ export function BrowseContent({ initialResources }: BrowseContentProps) {
               >
                 Clear filters
               </button>
+            )}
+            {!hasActiveFilters && (
+              <Link className={styles.browseLink} href="/create">
+                Create a Resource <span aria-hidden="true">→</span>
+              </Link>
             )}
           </div>
         )}
