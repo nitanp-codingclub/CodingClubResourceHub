@@ -164,3 +164,36 @@ export async function recordRecentView(userId: string, resourceId: string): Prom
     console.error("Error recording recent view:", error);
   }
 }
+
+export async function fetchUploadedResources(): Promise<
+  ResourceSummary[]
+> {
+  const session = await auth();
+  const currentUserId = session?.user?.id;
+
+  if (!currentUserId) return [];
+
+  const rows = await db.resources.findMany({
+    where: { uploaded_by: currentUserId },
+    orderBy: { created_at: "desc" },
+    include: {
+      folders: true,
+      users: { select: { name: true, avatar_url: true } },
+      resource_files: true,
+      external_links: true,
+      resource_tags: { include: { tags: true } },
+      saved_resources: { where: { user_id: currentUserId } },
+    },
+  });
+
+  return rows.map((r) => ({
+    id: r.resource_id,
+    title: r.folders.name,
+    author: r.users.name,
+    fileTypes: r.resource_files.map((f) =>
+      getFriendlyFileType(f.file_type ?? "", f.file_name),
+    ) as ResourceSummary["fileTypes"],
+    tags: r.resource_tags.map((rt) => rt.tags.name),
+    savedByCurrentUser: Boolean(r.saved_resources?.length),
+  }));
+}
