@@ -50,6 +50,7 @@ export type ResourceExternalLink = {
 };
 
 export type ResourceUploader = {
+  id?: string;
   name: string;
   role?: string;
   avatarUrl?: string;
@@ -65,5 +66,6 @@ export type ResourceDetail = {
   views?: number;
   createdAt?: string;
   uploader: ResourceUploader;
+  uploaderId?: string;
   savedByCurrentUser?: boolean;
 };

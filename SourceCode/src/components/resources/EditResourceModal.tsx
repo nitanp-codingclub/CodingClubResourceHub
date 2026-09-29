@@ -1,0 +1,518 @@
+"use client";
+
+import {
+  type ChangeEvent,
+  type DragEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+
+import { FILE_TYPE_ICON } from "@/lib/fileTypeIcons";
+import {
+  formatFileSize,
+  getFriendlyFileType,
+  toResourceFileType,
+} from "@/lib/utils";
+import type { ResourceExternalLink, ResourceFile } from "@/types/resource";
+
+import styles from "./EditResourceModal.module.css";
+
+const ALLOWED_EXTENSIONS = [
+  "txt",
+  "pdf",
+  "doc",
+  "docx",
+  "ppt",
+  "pptx",
+  "xls",
+  "xlsx",
+  "csv",
+];
+const MAX_FILE_SIZE_MB = 25;
+
+function getExtension(fileName: string) {
+  const parts = fileName.split(".");
+  return parts.length > 1 ? (parts.pop() ?? "").toLowerCase() : "";
+}
+
+function isValidUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+type EditResourceModalProps = {
+  isOpen: boolean;
+  onClose: () => void;
+  initialTitle: string;
+  initialTags: string[];
+  initialFiles: ResourceFile[];
+  initialLinks: ResourceExternalLink[];
+  onSave: (
+    updatedTitle: string,
+    updatedTags: string[],
+    updatedFiles: ResourceFile[],
+    updatedLinks: ResourceExternalLink[],
+  ) => void;
+};
+
+export function EditResourceModal({
+  isOpen,
+  onClose,
+  initialTitle,
+  initialTags,
+  initialFiles,
+  initialLinks,
+  onSave,
+}: EditResourceModalProps) {
+  const [title, setTitle] = useState(initialTitle);
+  const [tags, setTags] = useState<string[]>(initialTags ?? []);
+  const [tagDraft, setTagDraft] = useState("");
+  const [files, setFiles] = useState<ResourceFile[]>(initialFiles ?? []);
+  const [links, setLinks] = useState<ResourceExternalLink[]>(initialLinks ?? []);
+  const [linkDraft, setLinkDraft] = useState("");
+
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const titleId = useId();
+  const tagsId = useId();
+  const linkId = useId();
+
+  // Reset local state when opened with initial values
+  useEffect(() => {
+    if (isOpen) {
+      setTitle(initialTitle);
+      setTags([...(initialTags ?? [])]);
+      setTagDraft("");
+      setFiles([...(initialFiles ?? [])]);
+      setLinks([...(initialLinks ?? [])]);
+      setLinkDraft("");
+      setTitleError(null);
+      setFileError(null);
+      setLinkError(null);
+    }
+  }, [isOpen, initialTitle, initialTags, initialFiles, initialLinks]);
+
+  // Trap Escape and focus first input
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    }
+
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown);
+
+    const timer = setTimeout(() => {
+      titleInputRef.current?.focus();
+    }, 50);
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+      clearTimeout(timer);
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  // --- Tag handlers ---
+  function addTag(rawValue: string) {
+    const value = rawValue.trim().replace(/,+$/, "");
+    if (!value) return;
+
+    setTags((current) =>
+      current.some((tag) => tag.toLowerCase() === value.toLowerCase())
+        ? current
+        : [...current, value],
+    );
+    setTagDraft("");
+  }
+
+  function handleTagKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault();
+      addTag(tagDraft);
+    } else if (
+      event.key === "Backspace" &&
+      tagDraft === "" &&
+      tags.length > 0
+    ) {
+      setTags((current) => current.slice(0, -1));
+    }
+  }
+
+  function removeTag(tagToRemove: string) {
+    setTags((current) => current.filter((tag) => tag !== tagToRemove));
+  }
+
+  // --- File handlers ---
+  function validateAndAddFiles(fileList: FileList | File[]) {
+    const incoming = Array.from(fileList);
+    const accepted: ResourceFile[] = [];
+    let rejectionReason: string | null = null;
+
+    for (const file of incoming) {
+      const ext = getExtension(file.name);
+      const isAllowedType = ALLOWED_EXTENSIONS.includes(ext);
+      const isAllowedSize = file.size <= MAX_FILE_SIZE_MB * 1024 * 1024;
+
+      if (!isAllowedType) {
+        rejectionReason = `"${file.name}" isn't a supported file type.`;
+        continue;
+      }
+      if (!isAllowedSize) {
+        rejectionReason = `"${file.name}" is larger than ${MAX_FILE_SIZE_MB}MB.`;
+        continue;
+      }
+
+      const friendlyType = getFriendlyFileType(file.type || ext, file.name);
+      const resourceType = toResourceFileType(friendlyType);
+
+      accepted.push({
+        id: crypto.randomUUID(),
+        name: file.name,
+        size: file.size,
+        type: resourceType,
+        url: URL.createObjectURL(file),
+      });
+    }
+
+    if (accepted.length > 0) {
+      setFiles((current) => [...current, ...accepted]);
+    }
+    setFileError(rejectionReason);
+  }
+
+  function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
+    if (event.target.files && event.target.files.length > 0) {
+      validateAndAddFiles(event.target.files);
+    }
+    event.target.value = "";
+  }
+
+  function handleDrop(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    setIsDraggingOver(false);
+    if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+      validateAndAddFiles(event.dataTransfer.files);
+    }
+  }
+
+  function removeFile(fileIdToRemove: string) {
+    setFiles((current) => current.filter((file) => file.id !== fileIdToRemove));
+  }
+
+  // --- Link handlers ---
+  function addLink() {
+    const value = linkDraft.trim();
+    if (!value) return;
+
+    if (!isValidUrl(value)) {
+      setLinkError("Enter a full URL, e.g. https://example.com");
+      return;
+    }
+
+    setLinks((current) => [
+      ...current,
+      { id: crypto.randomUUID(), title: value, url: value },
+    ]);
+    setLinkDraft("");
+    setLinkError(null);
+  }
+
+  function removeLink(linkIdToRemove: string) {
+    setLinks((current) => current.filter((link) => link.id !== linkIdToRemove));
+  }
+
+  // --- Submit handler ---
+  function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      setTitleError("Resource title cannot be empty.");
+      titleInputRef.current?.focus();
+      return;
+    }
+
+    if (files.length === 0 && links.length === 0) {
+      setFileError("A resource must contain at least one file or external link.");
+      return;
+    }
+
+    // Commit any uncommitted tag draft
+    const finalTags = [...tags];
+    const pendingTag = tagDraft.trim().replace(/,+$/, "");
+    if (
+      pendingTag &&
+      !finalTags.some((tag) => tag.toLowerCase() === pendingTag.toLowerCase())
+    ) {
+      finalTags.push(pendingTag);
+    }
+
+    // Commit any uncommitted link draft if valid
+    const finalLinks = [...links];
+    const pendingLink = linkDraft.trim();
+    if (pendingLink && isValidUrl(pendingLink)) {
+      finalLinks.push({
+        id: crypto.randomUUID(),
+        title: pendingLink,
+        url: pendingLink,
+      });
+    }
+
+    onSave(trimmedTitle, finalTags, files, finalLinks);
+  }
+
+  return (
+    <div
+      aria-labelledby="edit-resource-title"
+      aria-modal="true"
+      className={styles.overlay}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+    >
+      <div className={styles.modal}>
+        <header className={styles.header}>
+          <h2 className={styles.title} id="edit-resource-title">
+            <span aria-hidden="true" className={styles.titleIcon}>
+              ✏️
+            </span>
+            Edit Resource
+          </h2>
+          <button
+            aria-label="Close edit dialog"
+            className={styles.closeButton}
+            onClick={onClose}
+            type="button"
+          >
+            ×
+          </button>
+        </header>
+
+        <form className={styles.form} onSubmit={handleSubmit}>
+          {/* Title Field */}
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor={titleId}>
+              <span>Title / Folder Name</span>
+            </label>
+            <input
+              aria-describedby={titleError ? "title-error" : undefined}
+              aria-invalid={Boolean(titleError)}
+              className={styles.input}
+              id={titleId}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (titleError && e.target.value.trim()) setTitleError(null);
+              }}
+              ref={titleInputRef}
+              required
+              type="text"
+              value={title}
+            />
+            {titleError && (
+              <p className={styles.error} id="title-error">
+                {titleError}
+              </p>
+            )}
+          </div>
+
+          {/* Tags Field */}
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor={tagsId}>
+              <span>Tags</span>
+              <span className={styles.hint}>Press Enter or comma to add</span>
+            </label>
+            <div className={styles.tagRow}>
+              {tags.map((tag) => (
+                <span className={styles.tag} key={tag}>
+                  {tag}
+                  <button
+                    aria-label={`Remove tag ${tag}`}
+                    className={styles.tagRemove}
+                    onClick={() => removeTag(tag)}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <input
+                className={styles.tagInput}
+                id={tagsId}
+                onChange={(e) => setTagDraft(e.target.value)}
+                onKeyDown={handleTagKeyDown}
+                placeholder={tags.length === 0 ? "Add tag..." : "Add more..."}
+                type="text"
+                value={tagDraft}
+              />
+            </div>
+          </div>
+
+          {/* Consists Of - Files Field */}
+          <div className={styles.field}>
+            <span className={styles.label}>
+              <span>Files</span>
+              <span className={styles.hint}>
+                {files.length} {files.length === 1 ? "file" : "files"}
+              </span>
+            </span>
+
+            {files.length > 0 && (
+              <div className={styles.fileList}>
+                {files.map((file) => (
+                  <div className={styles.fileItem} key={file.id}>
+                    <span aria-hidden="true" className={styles.fileIcon}>
+                      {FILE_TYPE_ICON[file.type] ?? "📄"}
+                    </span>
+                    <div className={styles.fileInfo}>
+                      <span className={styles.fileName}>{file.name}</span>
+                      <span className={styles.fileMeta}>
+                        {file.size !== undefined
+                          ? formatFileSize(file.size)
+                          : file.type.toUpperCase()}
+                      </span>
+                    </div>
+                    <button
+                      aria-label={`Remove file ${file.name}`}
+                      className={styles.removeButton}
+                      onClick={() => removeFile(file.id)}
+                      title="Remove file"
+                      type="button"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              aria-label="Upload files to resource"
+              className={`${styles.dropzone} ${isDraggingOver ? styles.dropzoneActive : ""}`}
+              onClick={() => fileInputRef.current?.click()}
+              onDragLeave={() => setIsDraggingOver(false)}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setIsDraggingOver(true);
+              }}
+              onDrop={handleDrop}
+              type="button"
+            >
+              <span aria-hidden="true" className={styles.dropzoneIcon}>
+                ⇪
+              </span>
+              <span className={styles.dropzoneTitle}>
+                Upload New File(s) / Drag and Drop
+              </span>
+              <span className={styles.dropzoneHint}>
+                PDFs, Word docs, Excel sheets, PPTs, text — up to{" "}
+                {MAX_FILE_SIZE_MB}MB each
+              </span>
+            </button>
+            <input
+              className={styles.hiddenInput}
+              multiple
+              onChange={handleFileInputChange}
+              ref={fileInputRef}
+              type="file"
+            />
+            {fileError && <p className={styles.error}>{fileError}</p>}
+          </div>
+
+          {/* External Links Field */}
+          <div className={styles.field}>
+            <span className={styles.label}>
+              <span>External Links</span>
+              <span className={styles.hint}>
+                {links.length} {links.length === 1 ? "link" : "links"}
+              </span>
+            </span>
+
+            {links.length > 0 && (
+              <div className={styles.linkList}>
+                {links.map((link) => (
+                  <div className={styles.linkItem} key={link.id}>
+                    <span aria-hidden="true" className={styles.linkIcon}>
+                      🔗
+                    </span>
+                    <span className={styles.linkUrl}>{link.url}</span>
+                    <button
+                      aria-label={`Remove link ${link.url}`}
+                      className={styles.removeButton}
+                      onClick={() => removeLink(link.id)}
+                      title="Remove link"
+                      type="button"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className={styles.linkRow}>
+              <input
+                aria-label="Resource external link URL"
+                className={styles.input}
+                id={linkId}
+                onChange={(event) => {
+                  setLinkDraft(event.target.value);
+                  if (linkError) setLinkError(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addLink();
+                  }
+                }}
+                placeholder="https://example.com/notes"
+                type="url"
+                value={linkDraft}
+              />
+              <button
+                className={styles.linkAddButton}
+                disabled={!linkDraft.trim()}
+                onClick={addLink}
+                type="button"
+              >
+                Add Link
+              </button>
+            </div>
+            {linkError && <p className={styles.error}>{linkError}</p>}
+          </div>
+
+          <div className={styles.actions}>
+            <button
+              className={styles.cancelButton}
+              onClick={onClose}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button className={styles.applyButton} type="submit">
+              Apply Changes
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 
+import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { Breadcrumb } from "@/components/resources/Breadcrumb";
+import { EditResourceModal } from "@/components/resources/EditResourceModal";
 import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
 import { toggleSavedResource } from "@/lib/api";
 import { formatRelativeDate, formatViewCount, getInitials } from "@/lib/utils";
@@ -11,13 +13,30 @@ import type { ResourceDetail } from "@/types/resource";
 
 import styles from "./page.module.css";
 
-export function ResourceDetailContent({ resource }: { resource: ResourceDetail }) {
+export function ResourceDetailContent({
+  resource,
+  isOwner = false,
+}: {
+  resource: ResourceDetail;
+  isOwner?: boolean;
+}) {
+  const [title, setTitle] = useState(resource.title);
+  const [tags, setTags] = useState(resource.tags ?? []);
+  const [files, setFiles] = useState(resource.files ?? []);
+  const [links, setLinks] = useState(resource.links ?? []);
   const [isSaved, setIsSaved] = useState(Boolean(resource.savedByCurrentUser));
   const [isSaving, setIsSaving] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
   const relativeDate = formatRelativeDate(resource.createdAt);
   const viewCount = formatViewCount(resource.views);
-  const metaParts = [`by ${resource.author}`, relativeDate ? `added ${relativeDate}` : null, viewCount].filter(Boolean);
-  const previewFile = resource.files.find((file) => file.type === "pdf");
+  const metaParts = [
+    `by ${resource.author}`,
+    relativeDate ? `added ${relativeDate}` : null,
+    viewCount,
+  ].filter(Boolean);
+  const previewFile = files.find((file) => file.type === "pdf");
 
   async function handleToggleSave() {
     const nextState = !isSaved;
@@ -32,46 +51,207 @@ export function ResourceDetailContent({ resource }: { resource: ResourceDetail }
     <div className={styles.page}>
       <Navbar />
       <main className={styles.main}>
-        <Breadcrumb items={[{ label: "Browse", href: "/browse" }, { label: resource.title }]} />
+        <Breadcrumb
+          items={[{ label: "Browse", href: "/browse" }, { label: title }]}
+        />
+
+        {noticeMessage && (
+          <div className={styles.noticeBanner} role="status">
+            <div className={styles.noticeContent}>
+              <span aria-hidden="true">ℹ️</span>
+              <span>{noticeMessage}</span>
+            </div>
+            <button
+              aria-label="Dismiss notice"
+              className={styles.noticeDismiss}
+              onClick={() => setNoticeMessage(null)}
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         <header className={styles.header}>
-          <h1 className={styles.title}><span aria-hidden="true" className={styles.titleIcon}>📁</span>{resource.title}</h1>
+          <h1 className={styles.title}>
+            <span aria-hidden="true" className={styles.titleIcon}>
+              📁
+            </span>
+            {title}
+            {isOwner && (
+              <span className={styles.ownerBadge} title="You uploaded this resource">
+                Owner
+              </span>
+            )}
+          </h1>
           <p className={styles.meta}>{metaParts.join("  •  ")}</p>
         </header>
+
         <div className={styles.layout}>
           <div className={styles.mainColumn}>
-            <section aria-labelledby="consists-of-heading" className={styles.section} id="consists-of">
-              <h2 className={styles.sectionTitle} id="consists-of-heading">Consists Of</h2>
-              {resource.files.length === 0 && resource.links.length === 0 ? <p className={styles.emptyState}>This resource doesn&apos;t have any files or links yet.</p> : (
+            <section
+              aria-labelledby="consists-of-heading"
+              className={styles.section}
+              id="consists-of"
+            >
+              <h2 className={styles.sectionTitle} id="consists-of-heading">
+                Consists Of
+              </h2>
+              {files.length === 0 && links.length === 0 ? (
+                <p className={styles.emptyState}>
+                  This resource doesn&apos;t have any files or links yet.
+                </p>
+              ) : (
                 <div className={styles.fileList}>
-                  {resource.files.map((file) => <ResourceFileItem key={file.id} label={file.name} size={file.size} type={file.type} url={file.url} />)}
-                  {resource.links.map((link) => <ResourceFileItem key={link.id} label={link.title} type="link" url={link.url} />)}
+                  {files.map((file) => (
+                    <ResourceFileItem
+                      key={file.id}
+                      label={file.name}
+                      size={file.size}
+                      type={file.type}
+                      url={file.url}
+                    />
+                  ))}
+                  {links.map((link) => (
+                    <ResourceFileItem
+                      key={link.id}
+                      label={link.title}
+                      type="link"
+                      url={link.url}
+                    />
+                  ))}
                 </div>
               )}
             </section>
-            {previewFile && <section aria-labelledby="preview-heading" className={styles.section}>
-              <h2 className={styles.sectionTitle} id="preview-heading">PDF Preview</h2>
-              <div className={styles.previewFrame}><object className={styles.previewObject} data={previewFile.url} type="application/pdf"><p className={styles.previewFallback}>Preview isn&apos;t available yet. <a href={previewFile.url} rel="noopener noreferrer" target="_blank">Open {previewFile.name}</a></p></object></div>
-            </section>}
+
+            {previewFile && (
+              <section
+                aria-labelledby="preview-heading"
+                className={styles.section}
+              >
+                <h2 className={styles.sectionTitle} id="preview-heading">
+                  PDF Preview
+                </h2>
+                <div className={styles.previewFrame}>
+                  <object
+                    className={styles.previewObject}
+                    data={previewFile.url}
+                    type="application/pdf"
+                  >
+                    <p className={styles.previewFallback}>
+                      Preview isn&apos;t available yet.{" "}
+                      <a
+                        href={previewFile.url}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        Open {previewFile.name}
+                      </a>
+                    </p>
+                  </object>
+                </div>
+              </section>
+            )}
+
             <section aria-labelledby="tags-heading" className={styles.section}>
-              <h2 className={styles.sectionTitle} id="tags-heading">Tags</h2>
-              {resource.tags.length > 0 ? <div className={styles.tagRow}>{resource.tags.map((tag) => <span className={styles.tag} key={tag}>{tag}</span>)}</div> : <p className={styles.emptyState}>No tags added.</p>}
+              <h2 className={styles.sectionTitle} id="tags-heading">
+                Tags
+              </h2>
+              {tags.length > 0 ? (
+                <div className={styles.tagRow}>
+                  {tags.map((tag) => (
+                    <span className={styles.tag} key={tag}>
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className={styles.emptyState}>No tags added.</p>
+              )}
             </section>
           </div>
+
           <aside className={styles.sidebar}>
             <section aria-labelledby="actions-heading" className={styles.card}>
-              <h2 className={styles.cardTitle} id="actions-heading">Actions</h2>
+              <h2 className={styles.cardTitle} id="actions-heading">
+                Actions
+              </h2>
               <div className={styles.actionsList}>
-                {resource.files.length > 0 && <a className={styles.primaryAction} download href={`/api/resources/${resource.id}/download`}>Download zip</a>}
-                <button aria-pressed={isSaved} className={`${styles.secondaryAction} ${isSaved ? styles.secondaryActionActive : ""}`} disabled={isSaving} onClick={handleToggleSave} type="button"><span aria-hidden="true">{isSaved ? "★" : "☆"}</span>{isSaved ? "Saved" : "Save"}</button>
+                {files.length > 0 && (
+                  <a
+                    className={styles.primaryAction}
+                    download
+                    href={`/api/resources/${resource.id}/download`}
+                  >
+                    Download zip
+                  </a>
+                )}
+                <button
+                  aria-pressed={isSaved}
+                  className={`${styles.secondaryAction} ${isSaved ? styles.secondaryActionActive : ""}`}
+                  disabled={isSaving}
+                  onClick={handleToggleSave}
+                  type="button"
+                >
+                  <span aria-hidden="true">{isSaved ? "★" : "☆"}</span>
+                  {isSaved ? "Saved" : "Save"}
+                </button>
+                {isOwner && (
+                  <button
+                    className={styles.secondaryAction}
+                    onClick={() => setIsEditModalOpen(true)}
+                    type="button"
+                  >
+                    <span aria-hidden="true">✏️</span> Edit
+                  </button>
+                )}
               </div>
             </section>
+
             <section aria-labelledby="uploader-heading" className={styles.card}>
-              <h2 className={styles.cardTitle} id="uploader-heading">Uploaded by</h2>
-              <div className={styles.uploaderRow}><span aria-hidden="true" className={styles.avatar}>{getInitials(resource.uploader.name)}</span><div className={styles.uploaderInfo}><span className={styles.uploaderName}>{resource.uploader.name}</span>{resource.uploader.role && <span className={styles.uploaderRole}>{resource.uploader.role}</span>}</div></div>
+              <h2 className={styles.cardTitle} id="uploader-heading">
+                Uploaded by
+              </h2>
+              <div className={styles.uploaderRow}>
+                <span aria-hidden="true" className={styles.avatar}>
+                  {getInitials(resource.uploader.name)}
+                </span>
+                <div className={styles.uploaderInfo}>
+                  <span className={styles.uploaderName}>
+                    {resource.uploader.name}
+                  </span>
+                  {resource.uploader.role && (
+                    <span className={styles.uploaderRole}>
+                      {resource.uploader.role}
+                    </span>
+                  )}
+                </div>
+              </div>
             </section>
           </aside>
         </div>
       </main>
+
+      <Footer />
+
+      {isOwner && (
+        <EditResourceModal
+          initialFiles={files}
+          initialLinks={links}
+          initialTags={tags}
+          initialTitle={title}
+          isOpen={isEditModalOpen}
+          onClose={() => setIsEditModalOpen(false)}
+          onSave={(newTitle, newTags, newFiles, newLinks) => {
+            setTitle(newTitle);
+            setTags(newTags);
+            setFiles(newFiles);
+            setLinks(newLinks);
+            setIsEditModalOpen(false);
+            setNoticeMessage("Resource details updated successfully.");
+          }}
+        />
+      )}
     </div>
   );
 }
