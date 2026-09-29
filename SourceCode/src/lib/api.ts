@@ -18,7 +18,7 @@ import type {
 export async function fetchResources(): Promise<ResourceSummary[]> {
 	try {
 		const baseUrl = typeof window === "undefined" ? process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000" : ""; // I should deal with this later lmfao
-		const response = await fetch(`${baseUrl}/api/resources`,{
+		const response = await fetch(`${baseUrl}/api/resources`, {
 			cache: "no-store",
 		});
 		if (!response.ok) throw new Error("Resources endpoint unavailable");
@@ -120,18 +120,15 @@ export async function searchResources(query: string): Promise<ResourceSummary[]>
 // NOTE: this backend route does not exist yet. Falls back to
 // src/data/mockResourceDetails.ts. Returns null when the resource can't
 // be found in either source, which the page treats as a 404.
-export async function fetchResourceById(id: string): Promise<ResourceDetail | null>
-{
-	try 
-	{
+export async function fetchResourceById(id: string): Promise<ResourceDetail | null> {
+	try {
 		const baseUrl = typeof window === "undefined" ? process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000" : "";
 		const response = await fetch(`${baseUrl}/api/resources/${id}`);
 		if (response.status === 404) return null;
 		if (!response.ok) throw new Error("Resource detail endpoint unavailable");
 		return await response.json();
 	}
-	catch 
-	{
+	catch {
 		return mockResourceDetails[id] ?? null;
 	}
 }
@@ -153,5 +150,21 @@ export async function toggleSavedResource(
 		return { success: true };
 	} catch {
 		return { success: false };
+	}
+}
+
+// GET /api/resources/uploaded
+// Fetches resources uploaded by the current user.
+export async function fetchUploadedResources(): Promise<ResourceSummary[]> {
+	try {
+		const baseUrl = typeof window === "undefined" ? process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000" : "";
+		const response = await fetch(`${baseUrl}/api/resources/uploaded`, {
+			cache: "no-store",
+		});
+		if (!response.ok) throw new Error("Uploaded resources endpoint unavailable");
+		return await response.json();
+	}
+	catch {
+		return [];
 	}
 }
