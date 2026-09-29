@@ -43,7 +43,7 @@ export function ResourceDetailContent({ resource }: { resource: ResourceDetail }
               <h2 className={styles.sectionTitle} id="consists-of-heading">Consists Of</h2>
               {resource.files.length === 0 && resource.links.length === 0 ? <p className={styles.emptyState}>This resource doesn&apos;t have any files or links yet.</p> : (
                 <div className={styles.fileList}>
-                  {resource.files.map((file) => <ResourceFileItem key={file.id} label={file.name} type={file.type} url={file.url} />)}
+                  {resource.files.map((file) => <ResourceFileItem key={file.id} label={file.name} size={file.size} type={file.type} url={file.url} />)}
                   {resource.links.map((link) => <ResourceFileItem key={link.id} label={link.title} type="link" url={link.url} />)}
                 </div>
               )}

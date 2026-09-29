@@ -38,6 +38,7 @@ export type ResourceSummary = {
 export type ResourceFile = {
   id: string;
   name: string;
+  size?: number;
   type: ResourceFileType;
   url: string;
 };
