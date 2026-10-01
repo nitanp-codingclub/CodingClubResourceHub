@@ -13,22 +13,25 @@ import type { ResourceSummary } from "@/types/resource";
 // Shared formatter
 // ---------------------------------------------------------------------------
 
+type DbResourceRow = {
+  resource_id: string;
+  title: string;
+  created_at: Date | null;
+  folders: { name: string } | null;
+  users: { name: string; avatar_url: string | null };
+  resource_files: { file_type: string | null; file_name: string }[];
+  external_links: unknown[];
+  resource_tags: { tags: { name: string } }[];
+  saved_resources?: { user_id: string; resource_id: string }[];
+};
+
 function formatResource(
-  resource: {
-    resource_id: string;
-    created_at: Date | null;
-    folders: { name: string };
-    users: { name: string; avatar_url: string | null };
-    resource_files: { file_type: string | null; file_name: string }[];
-    external_links: unknown[];
-    resource_tags: { tags: { name: string } }[];
-    saved_resources?: { user_id: string; resource_id: string }[];
-  },
+  resource: DbResourceRow,
   currentUserId?: string,
 ): ResourceSummary {
   return {
     id: resource.resource_id,
-    title: resource.folders.name,
+    title: resource.title || resource.folders?.name || "Untitled resource",
     author: resource.users.name,
     fileTypes: resource.resource_files.map((f) =>
       getFriendlyFileType(f.file_type ?? "", f.file_name),
@@ -93,16 +96,17 @@ export async function fetchSavedResourcesFromDB(): Promise<ResourceSummary[]> {
     },
   });
 
-  return rows.map(({ resources: r }) => ({
-    id: r.resource_id,
-    title: r.folders.name,
-    author: r.users.name,
-    fileTypes: r.resource_files.map((f) =>
-      getFriendlyFileType(f.file_type ?? "", f.file_name),
-    ) as ResourceSummary["fileTypes"],
-    tags: r.resource_tags.map((rt) => rt.tags.name),
-    savedByCurrentUser: true,
-  }));
+  return rows.map(({ resources: r }) => formatResource({
+    resource_id: r.resource_id,
+    title: r.title,
+    created_at: r.created_at,
+    folders: r.folders,
+    users: r.users,
+    resource_files: r.resource_files,
+    external_links: r.external_links,
+    resource_tags: r.resource_tags,
+    saved_resources: [{ user_id: currentUserId, resource_id: r.resource_id }],
+  }, currentUserId));
 }
 
 export async function fetchRecentlyViewedResourcesFromDB(): Promise<
@@ -130,16 +134,17 @@ export async function fetchRecentlyViewedResourcesFromDB(): Promise<
     },
   });
 
-  return rows.map(({ resources: r }) => ({
-    id: r.resource_id,
-    title: r.folders.name,
-    author: r.users.name,
-    fileTypes: r.resource_files.map((f) =>
-      getFriendlyFileType(f.file_type ?? "", f.file_name),
-    ) as ResourceSummary["fileTypes"],
-    tags: r.resource_tags.map((rt) => rt.tags.name),
-    savedByCurrentUser: Boolean(r.saved_resources?.length),
-  }));
+  return rows.map(({ resources: r }) => formatResource({
+    resource_id: r.resource_id,
+    title: r.title,
+    created_at: r.created_at,
+    folders: r.folders,
+    users: r.users,
+    resource_files: r.resource_files,
+    external_links: r.external_links,
+    resource_tags: r.resource_tags,
+    saved_resources: r.saved_resources,
+  }, currentUserId));
 }
 
 export async function recordRecentView(userId: string, resourceId: string): Promise<void> {
@@ -186,14 +191,15 @@ export async function fetchUploadedResources(): Promise<
     },
   });
 
-  return rows.map((r) => ({
-    id: r.resource_id,
-    title: r.folders.name,
-    author: r.users.name,
-    fileTypes: r.resource_files.map((f) =>
-      getFriendlyFileType(f.file_type ?? "", f.file_name),
-    ) as ResourceSummary["fileTypes"],
-    tags: r.resource_tags.map((rt) => rt.tags.name),
-    savedByCurrentUser: Boolean(r.saved_resources?.length),
-  }));
+  return rows.map((r) => formatResource({
+    resource_id: r.resource_id,
+    title: r.title,
+    created_at: r.created_at,
+    folders: r.folders,
+    users: r.users,
+    resource_files: r.resource_files,
+    external_links: r.external_links,
+    resource_tags: r.resource_tags,
+    saved_resources: r.saved_resources,
+  }, currentUserId));
 }
