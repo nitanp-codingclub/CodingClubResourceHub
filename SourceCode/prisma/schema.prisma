@@ -8,7 +8,7 @@ datasource db {
 }
 
 model external_links {
-  link_id             String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  link_id             String    @id @default(uuid()) @db.Uuid
   resource_id         String    @db.Uuid
   title               String?   @db.VarChar
   url                 String
@@ -16,10 +16,12 @@ model external_links {
   verified_at         DateTime? @db.Timestamp(6)
   created_at          DateTime? @default(now()) @db.Timestamp(6)
   resources           resources @relation(fields: [resource_id], references: [resource_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_links_resource")
+
+  @@index([resource_id], map: "idx_external_links_resource_id")
 }
 
 model folders {
-  folder_id  String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  folder_id  String      @id @default(uuid()) @db.Uuid
   name       String      @db.VarChar
   created_at DateTime?   @default(now()) @db.Timestamp(6)
   resources  resources[]
@@ -36,7 +38,7 @@ model recently_viewed {
 }
 
 model resource_files {
-  file_id     String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  file_id     String    @id @default(uuid()) @db.Uuid
   resource_id String    @db.Uuid
   file_name   String    @db.VarChar
   file_type   String?   @db.VarChar
@@ -44,6 +46,8 @@ model resource_files {
   storage_key String
   uploaded_at DateTime? @default(now()) @db.Timestamp(6)
   resources   resources @relation(fields: [resource_id], references: [resource_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_files_resource")
+
+  @@index([resource_id], map: "idx_resource_files_resource_id")
 }
 
 model resource_tags {
@@ -57,9 +61,8 @@ model resource_tags {
 }
 
 model resources {
-  resource_id     String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  title           String            @db.VarChar
-  folder_id       String?           @db.Uuid
+  resource_id     String            @id @default(uuid()) @db.Uuid
+  folder_id       String            @db.Uuid
   uploaded_by     String            @db.Uuid
   created_at      DateTime?         @default(now()) @db.Timestamp(6)
   updated_at      DateTime?         @default(now()) @db.Timestamp(6)
@@ -67,9 +70,12 @@ model resources {
   recently_viewed recently_viewed[]
   resource_files  resource_files[]
   resource_tags   resource_tags[]
-  folders         folders?          @relation(fields: [folder_id], references: [folder_id], onUpdate: NoAction, map: "fk_resources_folder")
+  folders         folders           @relation(fields: [folder_id], references: [folder_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_resources_folder")
   users           users             @relation(fields: [uploaded_by], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_resources_user")
   saved_resources saved_resources[]
+
+  @@index([folder_id], map: "idx_resources_folder_id")
+  @@index([uploaded_by], map: "idx_resources_uploaded_by")
 }
 
 model saved_resources {
@@ -83,14 +89,14 @@ model saved_resources {
 }
 
 model tags {
-  tag_id        String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  tag_id        String          @id @default(uuid()) @db.Uuid
   name          String          @unique @db.VarChar
   created_at    DateTime?       @default(now()) @db.Timestamp(6)
   resource_tags resource_tags[]
 }
 
 model users {
-  user_id         String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id         String            @id @default(uuid()) @db.Uuid
   roll_number     String?           @unique @db.VarChar
   name            String            @db.VarChar
   email           String            @unique @db.VarChar
