@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { saveFileLocally, StoredFile } from "@/lib/storage";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
@@ -76,48 +77,64 @@ export async function POST(request: Request) {
 					})
 				);
 
-				return await tx.resources.create({
-					data: {
-						// FIX: resources.title is NOT NULL
-						title: title.trim(),
+				const resourceId = randomUUID();
+				const [resourceTitleColumn] = await tx.$queryRaw<
+					{ has_title_column: boolean }[]
+				>`
+					SELECT EXISTS (
+						SELECT 1
+						FROM information_schema.columns
+						WHERE table_schema = current_schema()
+						  AND table_name = 'resources'
+						  AND column_name = 'title'
+					) AS has_title_column
+				`;
 
-						folder_id: folder.folder_id,
-						uploaded_by: uploadedBy,
+				if (resourceTitleColumn.has_title_column) {
+					await tx.$executeRaw`
+						INSERT INTO resources (resource_id, title, folder_id, uploaded_by)
+						VALUES (${resourceId}::uuid, ${title.trim()}, ${folder.folder_id}::uuid, ${uploadedBy}::uuid)
+					`;
+				} else {
+					await tx.$executeRaw`
+						INSERT INTO resources (resource_id, folder_id, uploaded_by)
+						VALUES (${resourceId}::uuid, ${folder.folder_id}::uuid, ${uploadedBy}::uuid)
+					`;
+				}
 
-						resource_files: {
-							create: savedFiles.map((file) => ({
-								file_name: file.fileName,
-								file_type:
-									file.fileName.split(".").pop()?.toLowerCase() ||
-									file.fileType,
-								file_size: file.fileSize,
-								storage_key: file.storageKey,
-							})),
-						},
+				if (savedFiles.length > 0) {
+					await tx.resource_files.createMany({
+						data: savedFiles.map((file) => ({
+							resource_id: resourceId,
+							file_name: file.fileName,
+							file_type:
+								file.fileName.split(".").pop()?.toLowerCase() ||
+								file.fileType,
+							file_size: file.fileSize,
+							storage_key: file.storageKey,
+						})),
+					});
+				}
 
-						external_links: {
-							create: links.map((link) => ({
-								url: link.trim(),
-							})),
-						},
+				if (links.length > 0) {
+					await tx.external_links.createMany({
+						data: links.map((link) => ({
+							resource_id: resourceId,
+							url: link.trim(),
+						})),
+					});
+				}
 
-						resource_tags: {
-							create: tagConnections.map((tagId) => ({
-								tag_id: tagId,
-							})),
-						},
-					},
+				if (tagConnections.length > 0) {
+					await tx.resource_tags.createMany({
+						data: tagConnections.map((tagId) => ({
+							resource_id: resourceId,
+							tag_id: tagId,
+						})),
+					});
+				}
 
-					include: {
-						resource_files: true,
-						external_links: true,
-						resource_tags: {
-							include: {
-								tags: true,
-							},
-						},
-					},
-				});
+				return { resource_id: resourceId };
 			}
 		);
 
@@ -192,8 +209,7 @@ export async function GET() {
 		const formattedResources = resources.map((resource) => ({
 			id: resource.resource_id,
 
-			// Use resources.title directly
-			title: resource.title,
+					title: resource.folders?.name || "Untitled resource",
 
 			author: resource.users.name,
 			authorAvatar: resource.users.avatar_url,

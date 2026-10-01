@@ -144,7 +144,7 @@ export async function GET(
     }
 
     const zipName =
-      (resource.title || resource.folders?.name || "resource")
+      (resource.folders?.name || "resource")
         .replace(/[^a-zA-Z0-9._ -]/g, "_")
         .trim() || "resource";
     const zip = buildZip(entries);

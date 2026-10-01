@@ -76,7 +76,7 @@ export async function GET(
 
     const formattedResource = {
       id: resource.resource_id,
-      title: resource.title || resource.folders?.name || "Untitled resource",
+      title: resource.folders?.name || "Untitled resource",
       uploader: {
         name: resource.users.name,
         avatarUrl: resource.users.avatar_url,

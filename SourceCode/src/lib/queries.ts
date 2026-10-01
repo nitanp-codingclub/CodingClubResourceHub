@@ -15,7 +15,6 @@ import type { ResourceSummary } from "@/types/resource";
 
 type DbResourceRow = {
   resource_id: string;
-  title: string;
   created_at: Date | null;
   folders: { name: string } | null;
   users: { name: string; avatar_url: string | null };
@@ -31,7 +30,7 @@ function formatResource(
 ): ResourceSummary {
   return {
     id: resource.resource_id,
-    title: resource.title || resource.folders?.name || "Untitled resource",
+    title: resource.folders?.name || "Untitled resource",
     author: resource.users.name,
     fileTypes: resource.resource_files.map((f) =>
       getFriendlyFileType(f.file_type ?? "", f.file_name),
@@ -98,7 +97,6 @@ export async function fetchSavedResourcesFromDB(): Promise<ResourceSummary[]> {
 
   return rows.map(({ resources: r }) => formatResource({
     resource_id: r.resource_id,
-    title: r.title,
     created_at: r.created_at,
     folders: r.folders,
     users: r.users,
@@ -136,7 +134,6 @@ export async function fetchRecentlyViewedResourcesFromDB(): Promise<
 
   return rows.map(({ resources: r }) => formatResource({
     resource_id: r.resource_id,
-    title: r.title,
     created_at: r.created_at,
     folders: r.folders,
     users: r.users,
@@ -193,7 +190,6 @@ export async function fetchUploadedResources(): Promise<
 
   return rows.map((r) => formatResource({
     resource_id: r.resource_id,
-    title: r.title,
     created_at: r.created_at,
     folders: r.folders,
     users: r.users,
