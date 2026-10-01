@@ -5,11 +5,11 @@
 .titleIcon { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border-radius: 10px; background: linear-gradient(145deg, #3b82f6, #6366f1 62%, #7c3aed); font-size: 1rem; }
 .meta { margin: 10px 0 0 48px; color: #8d9ab1; font-size: .8rem; line-height: 1.6; }
 .layout { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.mainColumn, .sidebar { display: grid; gap: 28px; min-width: 0; }
+.mainColumn, .sidebar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; }
 .sidebar { gap: 20px; }
-.section { display: grid; gap: 12px; min-width: 0; }
+.section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .sectionTitle, .cardTitle { margin: 0; color: #93a4c3; font-size: .74rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
-.fileList { display: grid; gap: 8px; }
+.fileList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .emptyState { padding: 16px; color: #556077; border: 1px dashed rgba(148,163,184,.2); border-radius: 12px; background: rgba(13,17,31,.35); font-size: .8rem; }
 .previewFrame { overflow: hidden; min-height: 340px; border: 1px solid rgba(148,163,184,.14); border-radius: 16px; background: rgba(13,17,31,.55); }
 .previewObject { width: 100%; height: 340px; border: none; }
@@ -141,4 +141,4 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
-}
+}
