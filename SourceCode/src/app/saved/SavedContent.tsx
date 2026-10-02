@@ -7,7 +7,7 @@ import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
-import { toggleSavedResource } from "@/lib/api";
+import { useSavedResources } from "@/lib/saved-resources";
 import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
@@ -26,7 +26,11 @@ type SavedContentProps = {
 };
 
 export function SavedContent({ initialResources }: SavedContentProps) {
-  const [resources, setResources] = useState(initialResources);
+  const { mergeSavedList, toggleSaved } = useSavedResources();
+  const resources = useMemo(
+    () => mergeSavedList(initialResources),
+    [mergeSavedList, initialResources],
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -81,29 +85,9 @@ export function SavedContent({ initialResources }: SavedContentProps) {
     setSelectedTags([]);
   }
 
-  async function handleToggleSave(id: string) {
+  function handleToggleSave(id: string) {
     const target = resources.find((resource) => resource.id === id);
-    if (!target) return;
-    const nextSavedState = !target.savedByCurrentUser;
-
-    setResources((current) =>
-      current.map((resource) =>
-        resource.id === id
-          ? { ...resource, savedByCurrentUser: nextSavedState }
-          : resource,
-      ),
-    );
-
-    const result = await toggleSavedResource(id, nextSavedState);
-    if (!result.success) {
-      setResources((current) =>
-        current.map((resource) =>
-          resource.id === id
-            ? { ...resource, savedByCurrentUser: !nextSavedState }
-            : resource,
-        ),
-      );
-    }
+    if (target) void toggleSaved(target);
   }
 
   return (

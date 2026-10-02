@@ -7,7 +7,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Breadcrumb } from "@/components/resources/Breadcrumb";
 import { EditResourceModal } from "@/components/resources/EditResourceModal";
 import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
-import { toggleSavedResource } from "@/lib/api";
+import { useSavedResources } from "@/lib/saved-resources";
 import { formatRelativeDate, formatViewCount, getInitials } from "@/lib/utils";
 import type { ResourceDetail } from "@/types/resource";
 
@@ -24,7 +24,8 @@ export function ResourceDetailContent({
   const [tags, setTags] = useState(resource.tags ?? []);
   const [files, setFiles] = useState(resource.files ?? []);
   const [links, setLinks] = useState(resource.links ?? []);
-  const [isSaved, setIsSaved] = useState(Boolean(resource.savedByCurrentUser));
+  const { isSaved: isResourceSaved, toggleSaved } = useSavedResources();
+  const isSaved = isResourceSaved(resource.id, resource.savedByCurrentUser);
   const [isSaving, setIsSaving] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
@@ -39,12 +40,16 @@ export function ResourceDetailContent({
   const previewFile = files.find((file) => file.type === "pdf");
 
   async function handleToggleSave() {
-    const nextState = !isSaved;
-    setIsSaved(nextState);
     setIsSaving(true);
-    const result = await toggleSavedResource(resource.id, nextState);
+    await toggleSaved({
+      id: resource.id,
+      title,
+      author: resource.author,
+      fileTypes: files.map((file) => file.type),
+      tags,
+      savedByCurrentUser: isSaved,
+    });
     setIsSaving(false);
-    if (!result.success) setIsSaved(!nextState);
   }
 
   return (
