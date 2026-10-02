@@ -1,26 +1,288 @@
 @import "tailwindcss";
 
+@custom-variant light-theme (&:where(.light-theme, .light-theme *));
+
+@theme {
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-surface: var(--surface);
+  --color-fg: var(--text-primary);
+  --color-fg-muted: var(--text-muted);
+  --color-bg-page: var(--bg-page);
+  --color-accent: var(--accent);
+  --ease-standard: cubic-bezier(0.4, 0.2, 0, 1);
+  --font-sans: var(--font-geist-sans, Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --font-mono: var(--font-geist-mono, monospace);
+}
+
+/* ========================================================
+   CIRCULAR THEME TRANSITION RUNTIME (Varun Agnihotri Engine)
+   ======================================================== */
+
+/* Root document transition constraints */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --ease-standard: cubic-bezier(0.4, 0.2, 0, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* Ensure the transition root doesn't constrain the geometry */
+html {
+  view-transition-name: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Reset default cross-fade animations on outgoing and incoming view transitions */
+::view-transition-old(hms-theme-out),
+::view-transition-new(hms-theme-out),
+::view-transition-old(hms-theme-in),
+::view-transition-new(hms-theme-in) {
+  animation: none;
+  mix-blend-mode: normal;
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The outgoing snapshot sits behind */
+::view-transition-group(hms-theme-out),
+::view-transition-old(hms-theme-out),
+::view-transition-old(hms-theme-in) {
+  z-index: 1;
+}
+
+/* The incoming snapshot container sits on top and scales out from click origin */
+::view-transition-group(hms-theme-in) {
+  z-index: 2;
+  transform-origin: var(--reveal-x) var(--reveal-y);
+  animation: theme-reveal-window 450ms linear forwards;
+  clip-path: circle(var(--reveal-radius) at var(--reveal-x) var(--reveal-y));
+}
+
+/* Counter-scale the contents so the incoming page text does not distort or zoom */
+::view-transition-new(hms-theme-in) {
+  transform-origin: var(--reveal-x) var(--reveal-y);
+  animation: theme-reveal-content 450ms linear forwards;
+}
+
+/* ─── Design Tokens (Dark Theme is Base :root, Light is html.light-theme) ── */
+
+:root {
+  /* DARK THEME (Default) */
+  --bg-page: #121212;
+  --page-bg: #121212;
+  --surface: #1A1A1A;
+  --surface-elevated: #242424;
+  --border: #2C2C2B;
+  --border-strong: #3F3F3E;
+  --border-dashed: #3A3A38;
+
+  --text-primary: #EDEDED;
+  --text-secondary: #A8A6A1;
+  --text-muted: #706E69;
+
+  /* Primary Terracotta Brand Accent */
+  --accent: #D46850;
+  --accent-hover: #E0765E;
+  --accent-fg: #121212;
+
+  --tag-bg: #252524;
+  --tag-text: #D6D4CF;
+
+  --star-active: #D46850;
+  --star-inactive: #42403D;
+
+  /* Utility aliases for ThemeToggle */
+  --color-bg-surface: var(--surface);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text-primary);
+  --color-fg-muted: var(--text-muted);
+
+  /* Page Module Custom Tokens */
+  --input-bg: #1A1A1A;
+  --input-placeholder: #706E69;
+  --skeleton-bg: rgba(255, 255, 255, 0.05);
+  --overlay-bg: rgba(0, 0, 0, 0.7);
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  --card-hover-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.4);
+  --file-icon-bg: rgba(212, 104, 80, 0.12);
+  --file-icon-color: #D46850;
+  --success-bg: rgba(34, 197, 94, 0.08);
+  --success-border: rgba(34, 197, 94, 0.2);
+  --success-text: #4ade80;
+  --error-text: #f87171;
+  --notice-bg: rgba(212, 104, 80, 0.08);
+  --notice-border: rgba(212, 104, 80, 0.2);
+  --notice-text: #D46850;
+  --owner-bg: rgba(34, 197, 94, 0.08);
+  --owner-border: rgba(34, 197, 94, 0.2);
+  --owner-text: #4ade80;
+  --link-color: #D46850;
+  --link-hover: #E0765E;
+  --badge-pdf-bg: rgba(212, 104, 80, 0.1);
+  --badge-pdf-border: rgba(212, 104, 80, 0.2);
+  --badge-pdf-text: #D46850;
+}
+
+html.light-theme {
+  /* LIGHT THEME */
+  --bg-page: #F9F8F6;
+  --page-bg: #F9F8F6;
+  --surface: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --border: #E5E3DC;
+  --border-strong: #C8C5BD;
+  --border-dashed: #D5D2CB;
+
+  --text-primary: #1E1E1E;
+  --text-secondary: #5C5A55;
+  --text-muted: #8A8780;
+
+  /* Primary Terracotta Brand Accent */
+  --accent: #BF573F;
+  --accent-hover: #A94833;
+  --accent-fg: #FFFFFF;
+
+  --tag-bg: #F0EDE6;
+  --tag-text: #45433E;
+
+  --star-active: #BF573F;
+  --star-inactive: #CBC8BF;
+
+  /* Utility aliases for ThemeToggle */
+  --color-bg-surface: var(--surface);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text-primary);
+  --color-fg-muted: var(--text-muted);
+
+  /* Page Module Custom Tokens */
+  --input-bg: #FFFFFF;
+  --input-placeholder: #A8A5A0;
+  --skeleton-bg: rgba(0, 0, 0, 0.05);
+  --overlay-bg: rgba(0, 0, 0, 0.4);
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --card-hover-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.05);
+  --file-icon-bg: rgba(191, 87, 63, 0.1);
+  --file-icon-color: #BF573F;
+  --success-bg: rgba(22, 163, 74, 0.08);
+  --success-border: rgba(22, 163, 74, 0.2);
+  --success-text: #15803d;
+  --error-text: #dc2626;
+  --notice-bg: rgba(191, 87, 63, 0.06);
+  --notice-border: rgba(191, 87, 63, 0.2);
+  --notice-text: #BF573F;
+  --owner-bg: rgba(22, 163, 74, 0.08);
+  --owner-border: rgba(22, 163, 74, 0.2);
+  --owner-text: #15803d;
+  --link-color: #BF573F;
+  --link-hover: #A94833;
+  --badge-pdf-bg: rgba(191, 87, 63, 0.08);
+  --badge-pdf-border: rgba(191, 87, 63, 0.2);
+  --badge-pdf-text: #A94833;
+}
+
+/* ─── Base Reset ────────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--page-bg);
+  color: var(--text-primary);
+  font-family: var(--font-geist-sans, Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ─── ThemeToggle specific styles ───────────────────────────────── */
+
+.theme-toggle-button {
+  background-color: var(--surface);
+  border-color: var(--border);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.theme-toggle-button:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+html.light-theme .theme-toggle-button svg:first-child {
+  transform: rotate(0deg) scale(1) !important;
+  opacity: 1 !important;
+}
+
+html.light-theme .theme-toggle-button svg:last-child {
+  transform: rotate(-90deg) scale(0) !important;
+  opacity: 0 !important;
+}
+
+/* ─── Micro-interaction keyframes ───────────────────────────────── */
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes starPop {
+  0% {
+    transform: scale(1);
+  }
+
+  30% {
+    transform: scale(1.25);
+  }
+
+  60% {
+    transform: scale(0.95);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes dropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

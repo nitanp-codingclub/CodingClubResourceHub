@@ -6,6 +6,7 @@ import { signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
+import { ThemeToggle } from "@/components/ThemeToggle";
 import styles from "./Navbar.module.css";
 
 const navigationItems = [
@@ -53,13 +54,16 @@ export function Navbar() {
           ))}
         </div>
 
-        <button
-          className={styles.logoutButton}
-          onClick={() => signOut({ callbackUrl: "/login" })}
-          type="button"
-        >
-          Log out
-        </button>
+        <div className="flex items-center gap-3">
+          <ThemeToggle className="mr-1" />
+          <button
+            className={styles.logoutButton}
+            onClick={() => signOut({ callbackUrl: "/login" })}
+            type="button"
+          >
+            Log out
+          </button>
+        </div>
 
         <button
           aria-expanded={menuOpen}
