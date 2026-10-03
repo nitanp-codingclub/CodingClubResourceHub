@@ -7,7 +7,7 @@ import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
-import { toggleSavedResource } from "@/lib/api";
+import { useSavedResources } from "@/lib/saved-resources";
 import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
@@ -32,37 +32,22 @@ export function HomeContent({
   recentResources,
 }: HomeContentProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [saved, setSaved] = useState(savedResources);
-  const [recent, setRecent] = useState(recentResources);
+  const { mergeSavedList, toggleSaved, withSavedState } = useSavedResources();
+  const saved = useMemo(
+    () => mergeSavedList(savedResources),
+    [mergeSavedList, savedResources],
+  );
+  const recent = useMemo(
+    () => withSavedState(recentResources),
+    [withSavedState, recentResources],
+  );
   const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>("title-asc");
 
-  async function toggleSave(id: string) {
-    const allResources = [...saved, ...recent];
-    const target = allResources.find((r) => r.id === id);
-    if (!target) return;
-    const nextSavedState = !target.savedByCurrentUser;
-
-    const applyToggle = (resource: ResourceSummary) =>
-      resource.id === id
-        ? { ...resource, savedByCurrentUser: nextSavedState }
-        : resource;
-
-    // Optimistic update
-    setSaved((current) => current.map(applyToggle));
-    setRecent((current) => current.map(applyToggle));
-
-    const result = await toggleSavedResource(id, nextSavedState);
-    if (!result.success) {
-      // Revert on failure
-      const revert = (resource: ResourceSummary) =>
-        resource.id === id
-          ? { ...resource, savedByCurrentUser: !nextSavedState }
-          : resource;
-      setSaved((current) => current.map(revert));
-      setRecent((current) => current.map(revert));
-    }
+  function toggleSave(id: string) {
+    const target = [...saved, ...recent].find((resource) => resource.id === id);
+    if (target) void toggleSaved(target);
   }
 
   const normalizedQuery = searchQuery.trim().toLowerCase();

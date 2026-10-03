@@ -1,0 +1,147 @@
+"use client";
+
+/**
+ * Client-side source of truth for "is this resource saved?" across the app.
+ *
+ * Why this exists: every page used to copy the server-fetched list into its own
+ * useState and toggle it locally, so a save made on one page was invisible to
+ * every other page until a full reload (the Next.js router cache can also
+ * re-show an earlier page's server data on back/forward navigation).
+ *
+ * Now there is one provider (mounted in the root layout, so it survives
+ * client-side navigation). It records every save/unsave the user performs in
+ * this session as an override, together with the resource summary. Pages keep
+ * rendering their server data, but pass it through `withSavedState` /
+ * `mergeSavedList`, so any change is reflected instantly everywhere.
+ */
+
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { toggleSavedResource } from "@/lib/api";
+import type { ResourceSummary } from "@/types/resource";
+
+type SavedOverride = { saved: boolean; summary: ResourceSummary };
+type Overrides = Record<string, SavedOverride>;
+
+type SavedResourcesContextValue = {
+  /** Effective saved state: local override first, then the server value. */
+  isSaved: (id: string, serverValue?: boolean) => boolean;
+  /** Flips saved state optimistically, persists it, rolls back on failure. */
+  toggleSaved: (resource: ResourceSummary) => Promise<boolean>;
+  /** Applies the effective saved flag to a list of resources. */
+  withSavedState: (resources: ResourceSummary[]) => ResourceSummary[];
+  /** For "saved" collections: drops unsaved items, adds newly saved ones. */
+  mergeSavedList: (serverList: ResourceSummary[]) => ResourceSummary[];
+};
+
+const SavedResourcesContext = createContext<SavedResourcesContextValue | null>(
+  null,
+);
+
+export function SavedResourcesProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
+  const [overrides, setOverrides] = useState<Overrides>({});
+  // Latest request per resource, so a slow older response can't clobber a newer click.
+  const requestCounter = useRef<Record<string, number>>({});
+  const overridesRef = useRef(overrides);
+  overridesRef.current = overrides;
+
+  const isSaved = useCallback(
+    (id: string, serverValue?: boolean) =>
+      overrides[id]?.saved ?? Boolean(serverValue),
+    [overrides],
+  );
+
+  const toggleSaved = useCallback(
+    async (resource: ResourceSummary) => {
+      const { id } = resource;
+      const previous = overridesRef.current[id];
+      const current = previous?.saved ?? Boolean(resource.savedByCurrentUser);
+      const next = !current;
+      const requestId = (requestCounter.current[id] ?? 0) + 1;
+      requestCounter.current[id] = requestId;
+
+      setOverrides((state) => ({
+        ...state,
+        [id]: { saved: next, summary: { ...resource, savedByCurrentUser: next } },
+      }));
+
+      const result = await toggleSavedResource(id, next);
+      const isLatest = requestCounter.current[id] === requestId;
+
+      if (!result.success) {
+        if (isLatest) {
+          setOverrides((state) => {
+            const rest = { ...state };
+            delete rest[id];
+            return previous ? { ...rest, [id]: previous } : rest;
+          });
+        }
+        return false;
+      }
+
+      // Re-sync the current route's server data with the database.
+      if (isLatest) router.refresh();
+      return true;
+    },
+    [router],
+  );
+
+  const withSavedState = useCallback(
+    (resources: ResourceSummary[]) =>
+      resources.map((resource) => {
+        const override = overrides[resource.id];
+        return override && override.saved !== resource.savedByCurrentUser
+          ? { ...resource, savedByCurrentUser: override.saved }
+          : resource;
+      }),
+    [overrides],
+  );
+
+  const mergeSavedList = useCallback(
+    (serverList: ResourceSummary[]) => {
+      const serverIds = new Set(serverList.map((resource) => resource.id));
+      const kept = serverList
+        .filter((resource) => overrides[resource.id]?.saved !== false)
+        .map((resource) => ({ ...resource, savedByCurrentUser: true }));
+      const added = Object.values(overrides)
+        .filter(({ saved, summary }) => saved && !serverIds.has(summary.id))
+        .map(({ summary }) => ({ ...summary, savedByCurrentUser: true }));
+      return [...added, ...kept];
+    },
+    [overrides],
+  );
+
+  const value = useMemo(
+    () => ({ isSaved, toggleSaved, withSavedState, mergeSavedList }),
+    [isSaved, toggleSaved, withSavedState, mergeSavedList],
+  );
+
+  return (
+    <SavedResourcesContext.Provider value={value}>
+      {children}
+    </SavedResourcesContext.Provider>
+  );
+}
+
+export function useSavedResources() {
+  const context = useContext(SavedResourcesContext);
+  if (!context) {
+    throw new Error(
+      "useSavedResources must be used inside <SavedResourcesProvider>",
+    );
+  }
+  return context;
+}
