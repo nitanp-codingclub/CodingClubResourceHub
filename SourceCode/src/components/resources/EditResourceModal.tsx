@@ -189,6 +189,7 @@ export function EditResourceModal({
         size: file.size,
         type: resourceType,
         url: URL.createObjectURL(file),
+        fileObject: file,
       });
     }
 

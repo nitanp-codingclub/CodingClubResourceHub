@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { saveFileLocally, StoredFile } from "@/lib/storage";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
+import { Prisma } from "@prisma/client";
 
 export async function GET(
   _: Request,
@@ -78,9 +80,11 @@ export async function GET(
       id: resource.resource_id,
       title: resource.folders?.name || "Untitled resource",
       uploader: {
+        id: resource.uploaded_by ?? undefined,
         name: resource.users.name,
         avatarUrl: resource.users.avatar_url,
       },
+      uploaderId: resource.uploaded_by ?? undefined,
       author: resource.users.name,
       authorAvatar: resource.users.avatar_url,
       tags: resource.resource_tags.map((rt) => rt.tags.name),
@@ -115,3 +119,161 @@ export async function GET(
     );
   }
 }
+
+export async function PATCH(
+  request: Request,
+  {
+    params,
+  }: {
+    params: Promise<{
+      id: string;
+    }>;
+  },
+) {
+  const { id } = await params;
+  try {
+    const session = await auth();
+    const userId = session?.user?.id;
+
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Unauthorised. Please sign in to update resources." },
+        { status: 401 },
+      );
+    }
+
+    const existingResource = await db.resources.findUnique({
+      where: { resource_id: id },
+    });
+
+    if (!existingResource) {
+      return NextResponse.json(
+        { error: "Resource not found." },
+        { status: 404 },
+      );
+    }
+
+    if (existingResource.uploaded_by !== userId) {
+      return NextResponse.json(
+        { error: "Forbidden. You are not authorised to edit this resource." },
+        { status: 403 },
+      );
+    }
+
+    const formData = await request.formData();
+    const title = (formData.get("title") as string)?.trim();
+    const rawTagNames = formData.getAll("tags") as string[];
+    const rawLinks = formData.getAll("links") as string[];
+    const existingFileIds = formData.getAll("existingFileIds") as string[];
+    const newFiles = formData.getAll("newFiles") as File[];
+
+    if (!title) {
+      return NextResponse.json(
+        { error: "Title is required." },
+        { status: 400 },
+      );
+    }
+
+    const uniqueTagNames = Array.from(
+      new Set(rawTagNames.map((t) => t.trim().toLowerCase()))
+    ).filter(Boolean);
+
+    // Save newly uploaded files to local storage
+    const savedNewFiles: StoredFile[] = [];
+    for (const file of newFiles) {
+      if (file instanceof File && file.size > 0) {
+        const fileData = await saveFileLocally(file);
+        savedNewFiles.push(fileData);
+      }
+    }
+
+    // Parse external links
+    const parsedLinks = rawLinks.map((item) => {
+      try {
+        return JSON.parse(item);
+      } catch {
+        return { url: item, title: item };
+      }
+    });
+
+    await db.$transaction(async (tx: Prisma.TransactionClient) => {
+      // 1. Update title & folder
+      if (existingResource.folder_id) {
+        await tx.folders.update({
+          where: { folder_id: existingResource.folder_id },
+          data: { name: title },
+        });
+      }
+
+      // 2. Sync Tags
+      await tx.resource_tags.deleteMany({
+        where: { resource_id: id },
+      });
+
+      const tagConnections = await Promise.all(
+        uniqueTagNames.map(async (tagName) => {
+          const tag = await tx.tags.upsert({
+            where: { name: tagName },
+            update: {},
+            create: { name: tagName },
+          });
+          return tag.tag_id;
+        })
+      );
+
+      if (tagConnections.length > 0) {
+        await tx.resource_tags.createMany({
+          data: tagConnections.map((tagId) => ({
+            resource_id: id,
+            tag_id: tagId,
+          })),
+        });
+      }
+
+      // 3. Sync External Links
+      await tx.external_links.deleteMany({
+        where: { resource_id: id },
+      });
+
+      if (parsedLinks.length > 0) {
+        await tx.external_links.createMany({
+          data: parsedLinks.map((link) => ({
+            resource_id: id,
+            url: link.url,
+            title: link.title || link.url,
+          })),
+        });
+      }
+
+      // 4. Sync Files
+      await tx.resource_files.deleteMany({
+        where: {
+          resource_id: id,
+          file_id: { notIn: existingFileIds },
+        },
+      });
+
+      if (savedNewFiles.length > 0) {
+        await tx.resource_files.createMany({
+          data: savedNewFiles.map((file) => ({
+            resource_id: id,
+            file_name: file.fileName,
+            file_type:
+              file.fileName.split(".").pop()?.toLowerCase() || file.fileType,
+            file_size: file.fileSize,
+            storage_key: file.storageKey,
+          })),
+        });
+      }
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Failed to update resource:", error);
+    return NextResponse.json(
+      { error: "Failed to update resource." },
+      { status: 500 },
+    );
+  }
+}
+

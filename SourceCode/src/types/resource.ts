@@ -41,6 +41,7 @@ export type ResourceFile = {
   size?: number;
   type: ResourceFileType;
   url: string;
+  fileObject?: File;
 };
 
 export type ResourceExternalLink = {
