@@ -116,6 +116,7 @@ export async function POST(request: Request) {
 					});
 				}
 
+
 				if (links.length > 0) {
 					await tx.external_links.createMany({
 						data: links.map((link) => ({
@@ -209,7 +210,8 @@ export async function GET() {
 		const formattedResources = resources.map((resource) => ({
 			id: resource.resource_id,
 
-					title: resource.folders?.name || "Untitled resource",
+			// Use folders.name for title
+			title: resource.folders?.name || "Untitled resource",
 
 			author: resource.users.name,
 			authorAvatar: resource.users.avatar_url,

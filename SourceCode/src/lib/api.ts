@@ -8,6 +8,8 @@ import type {
 	CreateResourcePayload,
 	CreateResourceResult,
 	ResourceDetail,
+	ResourceExternalLink,
+	ResourceFile,
 	ResourceSummary,
 } from "@/types/resource";
 
@@ -168,3 +170,54 @@ export async function fetchUploadedResources(): Promise<ResourceSummary[]> {
 		return [];
 	}
 }
+
+// PATCH /api/resources/:id
+// Updates an existing resource (title, tags, files, links).
+export async function updateResource(
+	id: string,
+	payload: {
+		title: string;
+		tags: string[];
+		files: ResourceFile[];
+		links: ResourceExternalLink[];
+	},
+): Promise<{ success: boolean; error?: string }> {
+	const formData = new FormData();
+	formData.append("title", payload.title);
+	payload.tags.forEach((tag) => formData.append("tags", tag));
+
+	payload.files.forEach((file) => {
+		if (file.fileObject) {
+			formData.append("newFiles", file.fileObject, file.name);
+		} else {
+			formData.append("existingFileIds", file.id);
+		}
+	});
+
+	payload.links.forEach((link) => {
+		formData.append("links", JSON.stringify({ title: link.title, url: link.url }));
+	});
+
+	try {
+		const response = await fetch(`/api/resources/${id}`, {
+			method: "PATCH",
+			body: formData,
+		});
+
+		if (!response.ok) {
+			const body = await response.json().catch(() => null);
+			return {
+				success: false,
+				error: body?.error ?? `Request failed with status ${response.status}`,
+			};
+		}
+
+		return { success: true };
+	} catch {
+		return {
+			success: false,
+			error: "Could not reach the server. Please try again in a moment.",
+		};
+	}
+}
+

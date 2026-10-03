@@ -7,7 +7,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Breadcrumb } from "@/components/resources/Breadcrumb";
 import { EditResourceModal } from "@/components/resources/EditResourceModal";
 import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
-import { toggleSavedResource } from "@/lib/api";
+import { toggleSavedResource, updateResource } from "@/lib/api";
 import { formatRelativeDate, formatViewCount, getInitials } from "@/lib/utils";
 import type { ResourceDetail } from "@/types/resource";
 
@@ -242,13 +242,24 @@ export function ResourceDetailContent({
           initialTitle={title}
           isOpen={isEditModalOpen}
           onClose={() => setIsEditModalOpen(false)}
-          onSave={(newTitle, newTags, newFiles, newLinks) => {
-            setTitle(newTitle);
-            setTags(newTags);
-            setFiles(newFiles);
-            setLinks(newLinks);
-            setIsEditModalOpen(false);
-            setNoticeMessage("Resource details updated successfully.");
+          onSave={async (newTitle, newTags, newFiles, newLinks) => {
+            const result = await updateResource(resource.id, {
+              title: newTitle,
+              tags: newTags,
+              files: newFiles,
+              links: newLinks,
+            });
+
+            if (result.success) {
+              setTitle(newTitle);
+              setTags(newTags);
+              setFiles(newFiles);
+              setLinks(newLinks);
+              setIsEditModalOpen(false);
+              setNoticeMessage("Resource details updated successfully.");
+            } else {
+              setNoticeMessage(result.error ?? "Failed to update resource. Please try again.");
+            }
           }}
         />
       )}
