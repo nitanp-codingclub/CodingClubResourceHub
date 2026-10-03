@@ -54,14 +54,14 @@ html {
 ::view-transition-group(hms-theme-in) {
   z-index: 2;
   transform-origin: var(--reveal-x) var(--reveal-y);
-  animation: theme-reveal-window 450ms linear forwards;
+  animation: theme-reveal-window 800ms linear forwards;
   clip-path: circle(var(--reveal-radius) at var(--reveal-x) var(--reveal-y));
 }
 
 /* Counter-scale the contents so the incoming page text does not distort or zoom */
 ::view-transition-new(hms-theme-in) {
   transform-origin: var(--reveal-x) var(--reveal-y);
-  animation: theme-reveal-content 450ms linear forwards;
+  animation: theme-reveal-content 800ms linear forwards;
 }
 
 /* ─── Design Tokens (Dark Theme is Base :root, Light is html.light-theme) ── */
