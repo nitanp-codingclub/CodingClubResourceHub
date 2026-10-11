@@ -7,7 +7,8 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Breadcrumb } from "@/components/resources/Breadcrumb";
 import { EditResourceModal } from "@/components/resources/EditResourceModal";
 import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
-import { useSavedResources, updateResource } from "@/lib/saved-resources";
+import { updateResource } from "@/lib/api";
+import { useSavedResources } from "@/lib/saved-resources";
 import { formatRelativeDate, formatViewCount, getInitials } from "@/lib/utils";
 import type { ResourceDetail } from "@/types/resource";
 
