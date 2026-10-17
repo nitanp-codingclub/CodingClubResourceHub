@@ -4,6 +4,7 @@ import { type ChangeEvent, type DragEvent, useId, useRef, useState } from "react
 
 import { Navbar } from "@/components/layout/Navbar";
 import { createResource } from "@/lib/api";
+import { verifyLinkWithSafeBrowsing } from "@/lib/safeBrowsing";
 import { formatFileSize } from "@/lib/utils";
 import { Footer } from "@/components/layout/Footer";
 import styles from "./page.module.css";
@@ -61,6 +62,12 @@ export default function CreatePage() {
   const [files, setFiles] = useState<File[]>([]);
   const [links, setLinks] = useState<LinkEntry[]>([]);
   const [linkDraft, setLinkDraft] = useState("");
+  const [isVerifyingLink, setIsVerifyingLink] = useState(false);
+  const [verifiedUrl, setVerifiedUrl] = useState<string | null>(null);
+  const [verifyMessage, setVerifyMessage] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -140,15 +147,75 @@ export default function CreatePage() {
     setFiles((current) => current.filter((_, index) => index !== indexToRemove));
   }
 
+  const isCurrentUrlVerified = Boolean(
+    verifiedUrl && linkDraft.trim() && verifiedUrl === linkDraft.trim(),
+  );
+
+  function handleLinkDraftChange(value: string) {
+    setLinkDraft(value);
+    if (verifiedUrl && value.trim() !== verifiedUrl) {
+      setVerifiedUrl(null);
+    }
+    if (verifyMessage) {
+      setVerifyMessage(null);
+    }
+    if (linkError) {
+      setLinkError(null);
+    }
+  }
+
+  async function handleVerifyLink() {
+    const raw = linkDraft.trim();
+    if (!raw) return;
+
+    setVerifyMessage(null);
+    setLinkError(null);
+
+    if (!isValidUrl(raw)) {
+      setVerifyMessage({
+        text: "Please enter a valid HTTP or HTTPS URL to verify.",
+        isError: true,
+      });
+      return;
+    }
+
+    setIsVerifyingLink(true);
+    const result = await verifyLinkWithSafeBrowsing(raw);
+    setIsVerifyingLink(false);
+
+    if (result.safe) {
+      setVerifiedUrl(raw);
+      setVerifyMessage({
+        text: result.message || "URL verified as safe. Click Add to include it.",
+        isError: false,
+      });
+    } else {
+      setVerifiedUrl(null);
+      setVerifyMessage({
+        text:
+          result.error ||
+          "URL could not be verified with Google Safe Browsing.",
+        isError: true,
+      });
+    }
+  }
+
   function addLink() {
     const value = linkDraft.trim();
     if (!value) return;
-    if (!isValidUrl(value)) {
-      setLinkError("Enter a full URL, e.g. https://example.com");
+
+    if (!isCurrentUrlVerified) {
+      setVerifyMessage({
+        text: "Please verify the link before adding.",
+        isError: true,
+      });
       return;
     }
+
     setLinks((current) => [...current, { id: crypto.randomUUID(), url: value }]);
     setLinkDraft("");
+    setVerifiedUrl(null);
+    setVerifyMessage(null);
     setLinkError(null);
   }
 
@@ -162,7 +229,11 @@ export default function CreatePage() {
       nextErrors.title = "Give the resource a title.";
     }
     if (files.length === 0 && links.length === 0) {
-      nextErrors.attachments = "Attach at least one file or link.";
+      if (linkDraft.trim()) {
+        nextErrors.attachments = "Please verify and add your link before publishing.";
+      } else {
+        nextErrors.attachments = "Attach at least one file or link.";
+      }
     }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -190,6 +261,10 @@ export default function CreatePage() {
       setTags([]);
       setFiles([]);
       setLinks([]);
+      setLinkDraft("");
+      setVerifiedUrl(null);
+      setVerifyMessage(null);
+      setLinkError(null);
       setErrors({});
     } else {
       setSubmitError(result.error ?? "Something went wrong. Please try again.");
@@ -327,30 +402,50 @@ export default function CreatePage() {
                 aria-label="Resource link URL"
                 className={styles.input}
                 id={linkId}
-                onChange={(event) => {
-                  setLinkDraft(event.target.value);
-                  if (linkError) setLinkError(null);
-                }}
+                onChange={(event) => handleLinkDraftChange(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
-                    addLink();
+                    if (isCurrentUrlVerified) {
+                      addLink();
+                    } else {
+                      handleVerifyLink();
+                    }
                   }
                 }}
                 placeholder="Add link (URL)"
                 type="url"
                 value={linkDraft}
               />
-              <button
-                className={styles.linkAddButton}
-                disabled={!linkDraft.trim()}
-                onClick={addLink}
-                type="button"
-              >
-                Add
-              </button>
+              {isCurrentUrlVerified ? (
+                <button
+                  className={styles.linkAddButton}
+                  onClick={addLink}
+                  type="button"
+                >
+                  Add
+                </button>
+              ) : (
+                <button
+                  className={styles.linkVerifyButton}
+                  disabled={!linkDraft.trim() || isVerifyingLink}
+                  onClick={handleVerifyLink}
+                  type="button"
+                >
+                  {isVerifyingLink && <span className={styles.buttonSpinner} />}
+                  {isVerifyingLink ? "Verifying..." : "Verify"}
+                </button>
+              )}
             </div>
-            {linkError && <span className={styles.errorText}>{linkError}</span>}
+            {verifyMessage && (
+              <span
+                className={verifyMessage.isError ? styles.verifyError : styles.verifySuccess}
+                role={verifyMessage.isError ? "alert" : "status"}
+              >
+                {verifyMessage.text}
+              </span>
+            )}
+            {linkError && !verifyMessage && <span className={styles.errorText}>{linkError}</span>}
 
             {links.length > 0 && (
               <div className={styles.linkList}>
