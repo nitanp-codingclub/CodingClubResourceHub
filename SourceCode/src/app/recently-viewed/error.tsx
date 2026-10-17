@@ -1,11 +1,11 @@
 "use client";
 
+import { AlertTriangle, RotateCcw } from "lucide-react";
 import { useEffect } from "react";
 
 import { Navbar } from "@/components/layout/Navbar";
-
-import styles from "./page.module.css";
 import stateStyles from "./error.module.css";
+import styles from "./page.module.css";
 
 type RecentlyViewedErrorProps = {
   error: Error & { digest?: string };
@@ -26,7 +26,7 @@ export default function RecentlyViewedError({
       <main className={styles.main}>
         <div className={stateStyles.wrapper}>
           <span aria-hidden="true" className={stateStyles.icon}>
-            ⚠️
+            <AlertTriangle aria-hidden="true" size={28} strokeWidth={1.8} />
           </span>
           <h1 className={stateStyles.title}>
             Couldn&apos;t load recently viewed resources
@@ -40,6 +40,7 @@ export default function RecentlyViewedError({
             onClick={() => reset()}
             type="button"
           >
+            <RotateCcw aria-hidden="true" size={16} strokeWidth={1.8} />
             Try again
           </button>
         </div>

@@ -1,12 +1,19 @@
 "use client";
 
-import { type ChangeEvent, type DragEvent, useId, useRef, useState } from "react";
-
+import { AlertCircle, CheckCircle2, Link2, Upload, X } from "lucide-react";
+import {
+  type ChangeEvent,
+  type DragEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { FileTypeIcon } from "@/components/ui/Icons";
 import { createResource } from "@/lib/api";
 import { verifyLinkWithSafeBrowsing } from "@/lib/safeBrowsing";
 import { formatFileSize } from "@/lib/utils";
-import { Footer } from "@/components/layout/Footer";
 import styles from "./page.module.css";
 
 const ALLOWED_EXTENSIONS = [
@@ -32,13 +39,13 @@ function getExtension(fileName: string) {
   return parts.length > 1 ? (parts.pop() ?? "").toLowerCase() : "";
 }
 
-function fileIconFor(fileName: string) {
+function fileTypeFor(fileName: string) {
   const ext = getExtension(fileName);
-  if (ext === "pdf") return "📕";
-  if (["doc", "docx"].includes(ext)) return "📘";
-  if (["ppt", "pptx"].includes(ext)) return "📙";
-  if (["xls", "xlsx", "csv"].includes(ext)) return "📗";
-  return "📄";
+  if (ext === "pdf") return "pdf" as const;
+  if (["doc", "docx"].includes(ext)) return "doc" as const;
+  if (["ppt", "pptx"].includes(ext)) return "ppt" as const;
+  if (["xls", "xlsx", "csv"].includes(ext)) return "xls" as const;
+  return "txt" as const;
 }
 
 function isValidUrl(value: string) {
@@ -92,7 +99,11 @@ export default function CreatePage() {
     if (event.key === "Enter" || event.key === ",") {
       event.preventDefault();
       addTag(tagDraft);
-    } else if (event.key === "Backspace" && tagDraft === "" && tags.length > 0) {
+    } else if (
+      event.key === "Backspace" &&
+      tagDraft === "" &&
+      tags.length > 0
+    ) {
       setTags((current) => current.slice(0, -1));
     }
   }
@@ -144,7 +155,9 @@ export default function CreatePage() {
   }
 
   function removeFile(indexToRemove: number) {
-    setFiles((current) => current.filter((_, index) => index !== indexToRemove));
+    setFiles((current) =>
+      current.filter((_, index) => index !== indexToRemove),
+    );
   }
 
   const isCurrentUrlVerified = Boolean(
@@ -186,7 +199,8 @@ export default function CreatePage() {
     if (result.safe) {
       setVerifiedUrl(raw);
       setVerifyMessage({
-        text: result.message || "URL verified as safe. Click Add to include it.",
+        text:
+          result.message || "URL verified as safe. Click Add to include it.",
         isError: false,
       });
     } else {
@@ -212,7 +226,10 @@ export default function CreatePage() {
       return;
     }
 
-    setLinks((current) => [...current, { id: crypto.randomUUID(), url: value }]);
+    setLinks((current) => [
+      ...current,
+      { id: crypto.randomUUID(), url: value },
+    ]);
     setLinkDraft("");
     setVerifiedUrl(null);
     setVerifyMessage(null);
@@ -230,7 +247,8 @@ export default function CreatePage() {
     }
     if (files.length === 0 && links.length === 0) {
       if (linkDraft.trim()) {
-        nextErrors.attachments = "Please verify and add your link before publishing.";
+        nextErrors.attachments =
+          "Please verify and add your link before publishing.";
       } else {
         nextErrors.attachments = "Attach at least one file or link.";
       }
@@ -287,14 +305,22 @@ export default function CreatePage() {
         <form className={styles.form} noValidate onSubmit={handleSubmit}>
           {isSuccess && (
             <div className={styles.successBanner} role="status">
-              <span>✓</span>
+              <CheckCircle2 aria-hidden="true" size={18} strokeWidth={1.8} />
               <span>Resource published successfully.</span>
             </div>
           )}
 
           {submitError && (
-            <div className={styles.successBanner} style={{ color: "#fca5a5", borderColor: "rgba(248, 113, 113, 0.28)", background: "rgba(248, 113, 113, 0.1)" }} role="alert">
-              <span>!</span>
+            <div
+              className={styles.successBanner}
+              style={{
+                color: "#fca5a5",
+                borderColor: "rgba(248, 113, 113, 0.28)",
+                background: "rgba(248, 113, 113, 0.1)",
+              }}
+              role="alert"
+            >
+              <AlertCircle aria-hidden="true" size={18} strokeWidth={1.8} />
               <span>{submitError}</span>
             </div>
           )}
@@ -311,7 +337,9 @@ export default function CreatePage() {
               type="text"
               value={title}
             />
-            {errors.title && <span className={styles.errorText}>{errors.title}</span>}
+            {errors.title && (
+              <span className={styles.errorText}>{errors.title}</span>
+            )}
           </div>
 
           <div className={styles.field}>
@@ -329,7 +357,7 @@ export default function CreatePage() {
                     onClick={() => removeTag(tag)}
                     type="button"
                   >
-                    ×
+                    <X aria-hidden="true" size={16} strokeWidth={1.8} />
                   </button>
                 </span>
               ))}
@@ -351,11 +379,18 @@ export default function CreatePage() {
             {files.length > 0 && (
               <div className={styles.fileList}>
                 {files.map((file, index) => (
-                  <div className={styles.fileItem} key={`${file.name}-${file.lastModified}-${index}`}>
-                    <span className={styles.fileIcon}>{fileIconFor(file.name)}</span>
+                  <div
+                    className={styles.fileItem}
+                    key={`${file.name}-${file.lastModified}-${index}`}
+                  >
+                    <span className={styles.fileIcon}>
+                      <FileTypeIcon size={18} type={fileTypeFor(file.name)} />
+                    </span>
                     <div className={styles.fileInfo}>
                       <span className={styles.fileName}>{file.name}</span>
-                      <span className={styles.fileMeta}>{formatFileSize(file.size)}</span>
+                      <span className={styles.fileMeta}>
+                        {formatFileSize(file.size)}
+                      </span>
                     </div>
                     <button
                       aria-label={`Remove ${file.name}`}
@@ -363,7 +398,7 @@ export default function CreatePage() {
                       onClick={() => removeFile(index)}
                       type="button"
                     >
-                      ×
+                      <X aria-hidden="true" size={16} strokeWidth={1.8} />
                     </button>
                   </div>
                 ))}
@@ -382,10 +417,18 @@ export default function CreatePage() {
               onDrop={handleDrop}
               type="button"
             >
-              <span className={styles.dropzoneIcon}>⇪</span>
-              <span className={styles.dropzoneTitle}>Upload File / Drag and Drop</span>
+              <Upload
+                aria-hidden="true"
+                className={styles.dropzoneIcon}
+                size={24}
+                strokeWidth={1.8}
+              />
+              <span className={styles.dropzoneTitle}>
+                Upload File / Drag and Drop
+              </span>
               <span className={styles.dropzoneHint}>
-                Text files, PDFs, Excel sheets, PPTs, DOCs — up to {MAX_FILE_SIZE_MB}MB each
+                Text files, PDFs, Excel sheets, PPTs, DOCs — up to{" "}
+                {MAX_FILE_SIZE_MB}MB each
               </span>
             </button>
             <input
@@ -439,19 +482,30 @@ export default function CreatePage() {
             </div>
             {verifyMessage && (
               <span
-                className={verifyMessage.isError ? styles.verifyError : styles.verifySuccess}
+                className={
+                  verifyMessage.isError
+                    ? styles.verifyError
+                    : styles.verifySuccess
+                }
                 role={verifyMessage.isError ? "alert" : "status"}
               >
                 {verifyMessage.text}
               </span>
             )}
-            {linkError && !verifyMessage && <span className={styles.errorText}>{linkError}</span>}
+            {linkError && !verifyMessage && (
+              <span className={styles.errorText}>{linkError}</span>
+            )}
 
             {links.length > 0 && (
               <div className={styles.linkList}>
                 {links.map((link) => (
                   <div className={styles.linkItem} key={link.id}>
-                    <span className={styles.linkIcon}>🔗</span>
+                    <Link2
+                      aria-hidden="true"
+                      className={styles.linkIcon}
+                      size={18}
+                      strokeWidth={1.8}
+                    />
                     <span className={styles.linkUrl}>{link.url}</span>
                     <button
                       aria-label={`Remove link ${link.url}`}
@@ -459,7 +513,7 @@ export default function CreatePage() {
                       onClick={() => removeLink(link.id)}
                       type="button"
                     >
-                      ×
+                      <X aria-hidden="true" size={16} strokeWidth={1.8} />
                     </button>
                   </div>
                 ))}
@@ -474,11 +528,17 @@ export default function CreatePage() {
               <li className={styles.helperItem}>
                 Allowed types: Text files / PDFs / Excel Sheets / PPTs / DOCs
               </li>
-              <li className={styles.helperItem}>Links are checked for safety before publishing</li>
+              <li className={styles.helperItem}>
+                Links are checked for safety before publishing
+              </li>
             </ul>
           </div>
 
-          <button className={styles.submitButton} disabled={isSubmitting} type="submit">
+          <button
+            className={styles.submitButton}
+            disabled={isSubmitting}
+            type="submit"
+          >
             {isSubmitting && <span className={styles.spinner} />}
             {isSubmitting ? "Publishing..." : "Add new resource"}
           </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Edit3, Link2, Upload, X } from "lucide-react";
 import {
   type ChangeEvent,
   type DragEvent,
@@ -9,7 +10,7 @@ import {
   useState,
 } from "react";
 
-import { FILE_TYPE_ICON } from "@/lib/fileTypeIcons";
+import { FileTypeIcon } from "@/components/ui/Icons";
 import {
   formatFileSize,
   getFriendlyFileType,
@@ -74,7 +75,9 @@ export function EditResourceModal({
   const [tags, setTags] = useState<string[]>(initialTags ?? []);
   const [tagDraft, setTagDraft] = useState("");
   const [files, setFiles] = useState<ResourceFile[]>(initialFiles ?? []);
-  const [links, setLinks] = useState<ResourceExternalLink[]>(initialLinks ?? []);
+  const [links, setLinks] = useState<ResourceExternalLink[]>(
+    initialLinks ?? [],
+  );
   const [linkDraft, setLinkDraft] = useState("");
 
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -252,7 +255,9 @@ export function EditResourceModal({
     }
 
     if (files.length === 0 && links.length === 0) {
-      setFileError("A resource must contain at least one file or external link.");
+      setFileError(
+        "A resource must contain at least one file or external link.",
+      );
       return;
     }
 
@@ -294,7 +299,7 @@ export function EditResourceModal({
         <header className={styles.header}>
           <h2 className={styles.title} id="edit-resource-title">
             <span aria-hidden="true" className={styles.titleIcon}>
-              ✏️
+              <Edit3 aria-hidden="true" size={18} strokeWidth={1.8} />
             </span>
             Edit Resource
           </h2>
@@ -304,7 +309,7 @@ export function EditResourceModal({
             onClick={onClose}
             type="button"
           >
-            ×
+            <X aria-hidden="true" size={18} strokeWidth={1.8} />
           </button>
         </header>
 
@@ -351,7 +356,7 @@ export function EditResourceModal({
                     onClick={() => removeTag(tag)}
                     type="button"
                   >
-                    ×
+                    <X aria-hidden="true" size={16} strokeWidth={1.8} />
                   </button>
                 </span>
               ))}
@@ -381,7 +386,7 @@ export function EditResourceModal({
                 {files.map((file) => (
                   <div className={styles.fileItem} key={file.id}>
                     <span aria-hidden="true" className={styles.fileIcon}>
-                      {FILE_TYPE_ICON[file.type] ?? "📄"}
+                      <FileTypeIcon size={18} type={file.type} />
                     </span>
                     <div className={styles.fileInfo}>
                       <span className={styles.fileName}>{file.name}</span>
@@ -398,7 +403,7 @@ export function EditResourceModal({
                       title="Remove file"
                       type="button"
                     >
-                      ×
+                      <X aria-hidden="true" size={16} strokeWidth={1.8} />
                     </button>
                   </div>
                 ))}
@@ -418,7 +423,7 @@ export function EditResourceModal({
               type="button"
             >
               <span aria-hidden="true" className={styles.dropzoneIcon}>
-                ⇪
+                <Upload aria-hidden="true" size={24} strokeWidth={1.8} />
               </span>
               <span className={styles.dropzoneTitle}>
                 Upload New File(s) / Drag and Drop
@@ -452,7 +457,7 @@ export function EditResourceModal({
                 {links.map((link) => (
                   <div className={styles.linkItem} key={link.id}>
                     <span aria-hidden="true" className={styles.linkIcon}>
-                      🔗
+                      <Link2 aria-hidden="true" size={18} strokeWidth={1.8} />
                     </span>
                     <span className={styles.linkUrl}>{link.url}</span>
                     <button
@@ -462,7 +467,7 @@ export function EditResourceModal({
                       title="Remove link"
                       type="button"
                     >
-                      ×
+                      <X aria-hidden="true" size={16} strokeWidth={1.8} />
                     </button>
                   </div>
                 ))}

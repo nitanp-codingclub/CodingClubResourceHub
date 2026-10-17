@@ -1,3 +1,4 @@
+import { BriefcaseBusiness, Camera } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -32,9 +33,8 @@ export function Footer() {
             </div>
 
             <p className={styles.tagline}>
-              Resource Hub for NIT Andhra Pradesh&apos;s coding community —
-              find and share notes, sheets, and project resources in one
-              place.
+              Resource Hub for NIT Andhra Pradesh&apos;s coding community — find
+              and share notes, sheets, and project resources in one place.
             </p>
 
             <div className={styles.socialRow}>
@@ -46,12 +46,11 @@ export function Footer() {
                 rel="noreferrer noopener"
                 target="_blank"
               >
-                <svg fill="none" height="16" viewBox="0 0 24 24" width="16">
-                  <path
-                    d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9h4v12H3V9Zm7 0h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.78 2.65 4.78 6.1V21h-4v-5.6c0-1.34-.02-3.06-1.87-3.06-1.87 0-2.16 1.46-2.16 2.96V21h-4V9Z"
-                    fill="currentColor"
-                  />
-                </svg>
+                <BriefcaseBusiness
+                  aria-hidden="true"
+                  size={16}
+                  strokeWidth={1.8}
+                />
               </a>
 
               {/* Gmail Compose */}
@@ -62,12 +61,7 @@ export function Footer() {
                 rel="noreferrer noopener"
                 target="_blank"
               >
-                <svg fill="none" height="16" viewBox="0 0 24 24" width="16">
-                  <path
-                    d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm1.8 2 6.86 5.72a.5.5 0 0 0 .68 0L19.2 7H4.8Z"
-                    fill="currentColor"
-                  />
-                </svg>
+                <MailIcon size={16} />
               </a>
 
               {/* Instagram */}
@@ -78,12 +72,7 @@ export function Footer() {
                 rel="noreferrer noopener"
                 target="_blank"
               >
-                <svg fill="none" height="16" viewBox="0 0 24 24" width="16">
-                  <path
-                    d="M8 3h8a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5Zm4 5.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm5.25-1.75a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"
-                    fill="currentColor"
-                  />
-                </svg>
+                <Camera aria-hidden="true" size={16} strokeWidth={1.8} />
               </a>
             </div>
           </div>

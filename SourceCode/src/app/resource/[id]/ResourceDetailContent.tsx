@@ -1,5 +1,6 @@
 "use client";
 
+import { Download, Edit3, Folder, Info, X } from "lucide-react";
 import { useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
@@ -7,6 +8,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Breadcrumb } from "@/components/resources/Breadcrumb";
 import { EditResourceModal } from "@/components/resources/EditResourceModal";
 import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
+import { StarIcon } from "@/components/ui/Icons";
 import { updateResource } from "@/lib/api";
 import { useSavedResources } from "@/lib/saved-resources";
 import { formatRelativeDate, formatViewCount, getInitials } from "@/lib/utils";
@@ -64,7 +66,7 @@ export function ResourceDetailContent({
         {noticeMessage && (
           <div className={styles.noticeBanner} role="status">
             <div className={styles.noticeContent}>
-              <span aria-hidden="true">ℹ️</span>
+              <Info aria-hidden="true" size={17} strokeWidth={1.8} />
               <span>{noticeMessage}</span>
             </div>
             <button
@@ -73,7 +75,7 @@ export function ResourceDetailContent({
               onClick={() => setNoticeMessage(null)}
               type="button"
             >
-              ×
+              <X aria-hidden="true" size={17} strokeWidth={1.8} />
             </button>
           </div>
         )}
@@ -81,11 +83,14 @@ export function ResourceDetailContent({
         <header className={styles.header}>
           <h1 className={styles.title}>
             <span aria-hidden="true" className={styles.titleIcon}>
-              📁
+              <Folder aria-hidden="true" size={22} strokeWidth={1.8} />
             </span>
             {title}
             {isOwner && (
-              <span className={styles.ownerBadge} title="You uploaded this resource">
+              <span
+                className={styles.ownerBadge}
+                title="You uploaded this resource"
+              >
                 Owner
               </span>
             )}
@@ -189,7 +194,8 @@ export function ResourceDetailContent({
                     download
                     href={`/api/resources/${resource.id}/download`}
                   >
-                    Download zip
+                    <Download aria-hidden="true" size={17} strokeWidth={1.8} />
+                       Download zip
                   </a>
                 )}
                 <button
@@ -199,7 +205,7 @@ export function ResourceDetailContent({
                   onClick={handleToggleSave}
                   type="button"
                 >
-                  <span aria-hidden="true">{isSaved ? "★" : "☆"}</span>
+                  <StarIcon active={isSaved} />
                   {isSaved ? "Saved" : "Save"}
                 </button>
                 {isOwner && (
@@ -208,7 +214,8 @@ export function ResourceDetailContent({
                     onClick={() => setIsEditModalOpen(true)}
                     type="button"
                   >
-                    <span aria-hidden="true">✏️</span> Edit
+                    <Edit3 aria-hidden="true" size={17} strokeWidth={1.8} />{" "}
+                    Edit
                   </button>
                 )}
               </div>
@@ -264,7 +271,9 @@ export function ResourceDetailContent({
               setIsEditModalOpen(false);
               setNoticeMessage("Resource details updated successfully.");
             } else {
-              setNoticeMessage(result.error ?? "Failed to update resource. Please try again.");
+              setNoticeMessage(
+                result.error ?? "Failed to update resource. Please try again.",
+              );
             }
           }}
         />

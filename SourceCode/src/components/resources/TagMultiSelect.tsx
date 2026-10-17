@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -70,26 +71,21 @@ export function TagMultiSelect({
         aria-expanded={open}
         aria-haspopup="true"
         aria-label={`Filter by tags. ${getTriggerLabel(selected)}`}
-        className={cn(styles.trigger, selected.length > 0 && styles.triggerActive)}
+        className={cn(
+          styles.trigger,
+          selected.length > 0 && styles.triggerActive,
+        )}
         onClick={() => setOpen((current) => !current)}
         ref={triggerRef}
         type="button"
       >
         <span className={styles.triggerLabel}>{getTriggerLabel(selected)}</span>
-        <svg
+        <ChevronDown
           aria-hidden="true"
           className={cn(styles.chevron, open && styles.chevronOpen)}
-          fill="none"
-          height="12"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-          width="12"
-        >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+          size={12}
+          strokeWidth={2}
+        />
       </button>
 
       {open && (

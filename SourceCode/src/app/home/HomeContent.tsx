@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -22,8 +23,8 @@ type SortOption = "title-asc" | "title-desc";
 
 const ALL_AUTHORS = "__all_authors__";
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: "title-asc", label: "Title A → Z" },
-  { value: "title-desc", label: "Title Z → A" },
+  { value: "title-asc", label: "Title A to Z" },
+  { value: "title-desc", label: "Title Z to A" },
 ];
 
 export function HomeContent({
@@ -163,6 +164,7 @@ export function HomeContent({
                 onClick={resetFilters}
                 type="button"
               >
+                <RotateCcw aria-hidden="true" size={15} strokeWidth={1.8} />{" "}
                 Reset
               </button>
             )}
@@ -244,7 +246,7 @@ function ResourceSection({
           {heading}
         </h2>
         <Link className={styles.viewAll} href={href}>
-          View all →
+          View all <ArrowRight aria-hidden="true" size={15} strokeWidth={1.8} />
         </Link>
       </div>
       {resources.length > 0 ? (

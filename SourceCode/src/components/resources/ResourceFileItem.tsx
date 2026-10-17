@@ -1,11 +1,22 @@
-import type { ResourceFileType } from "@/types/resource";
+import { Download, ExternalLink } from "lucide-react";
 import { formatFileSize } from "@/lib/utils";
+import type { ResourceFileType } from "@/types/resource";
 
 import styles from "./ResourceFileItem.module.css";
 
-type ResourceFileItemProps = { type: ResourceFileType; label: string; size?: number; url: string };
+type ResourceFileItemProps = {
+  type: ResourceFileType;
+  label: string;
+  size?: number;
+  url: string;
+};
 
-export function ResourceFileItem({ type, label, size, url }: ResourceFileItemProps) {
+export function ResourceFileItem({
+  type,
+  label,
+  size,
+  url,
+}: ResourceFileItemProps) {
   const isExternalLink = type === "link";
   return (
     <div className={styles.item}>
@@ -19,10 +30,17 @@ export function ResourceFileItem({ type, label, size, url }: ResourceFileItemPro
       >
         <span className={styles.badge}>{type.toUpperCase()}</span>
         <span className={styles.label}>{label}</span>
-        {size !== undefined && <span className={styles.size}>{formatFileSize(size)}</span>}
+        {size !== undefined && (
+          <span className={styles.size}>{formatFileSize(size)}</span>
+        )}
       </a>
       {isExternalLink ? (
-        <span aria-hidden="true" className={styles.openIndicator}>↗</span>
+        <ExternalLink
+          aria-hidden="true"
+          className={styles.openIndicator}
+          size={16}
+          strokeWidth={1.8}
+        />
       ) : (
         <a
           aria-label={`Download ${label}`}
@@ -31,7 +49,12 @@ export function ResourceFileItem({ type, label, size, url }: ResourceFileItemPro
           href={url}
           title="Download"
         >
-          <span aria-hidden="true" className={styles.downloadIcon}>⇩</span>
+          <Download
+            aria-hidden="true"
+            className={styles.downloadIcon}
+            size={16}
+            strokeWidth={1.8}
+          />
           <span className={styles.downloadLabel}>Download</span>
         </a>
       )}

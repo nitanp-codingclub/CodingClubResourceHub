@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { ArrowRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
+import { useMemo, useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -15,8 +16,8 @@ import styles from "./page.module.css";
 type SortOption = "title-asc" | "title-desc";
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: "title-asc", label: "Title A → Z" },
-  { value: "title-desc", label: "Title Z → A" },
+  { value: "title-asc", label: "Title A to Z" },
+  { value: "title-desc", label: "Title Z to A" },
 ];
 
 const ALL_AUTHORS = "__all_authors__";
@@ -98,8 +99,7 @@ export function BrowseContent({ initialResources }: BrowseContentProps) {
         <section className={styles.hero}>
           <h1 className={styles.heading}>Browse Resources</h1>
           <p className={styles.subheading}>
-            Search and filter notes, sheets, and links shared by the
-            community.
+            Search and filter notes, sheets, and links shared by the community.
           </p>
         </section>
 
@@ -153,6 +153,7 @@ export function BrowseContent({ initialResources }: BrowseContentProps) {
                 onClick={resetFilters}
                 type="button"
               >
+                <RotateCcw aria-hidden="true" size={15} strokeWidth={1.8} />{" "}
                 Reset
               </button>
             )}
@@ -172,7 +173,9 @@ export function BrowseContent({ initialResources }: BrowseContentProps) {
         ) : (
           <div className={styles.emptyState}>
             <p className={styles.emptyTitle}>
-              {hasActiveFilters ? "No resources found" : "No resources available yet"}
+              {hasActiveFilters
+                ? "No resources found"
+                : "No resources available yet"}
             </p>
             <p className={styles.emptyHint}>
               {hasActiveFilters
@@ -185,12 +188,14 @@ export function BrowseContent({ initialResources }: BrowseContentProps) {
                 onClick={resetFilters}
                 type="button"
               >
+                <RotateCcw aria-hidden="true" size={15} strokeWidth={1.8} />{" "}
                 Clear filters
               </button>
             )}
             {!hasActiveFilters && (
               <Link className={styles.browseLink} href="/create">
-                Create a Resource <span aria-hidden="true">→</span>
+                Create a Resource{" "}
+                <ArrowRight aria-hidden="true" size={15} strokeWidth={1.8} />
               </Link>
             )}
           </div>

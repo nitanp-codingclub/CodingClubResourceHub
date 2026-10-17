@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { ArrowRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
+import { useMemo, useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -15,8 +16,8 @@ import styles from "./page.module.css";
 type SortOption = "title-asc" | "title-desc";
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: "title-asc", label: "Title A → Z" },
-  { value: "title-desc", label: "Title Z → A" },
+  { value: "title-asc", label: "Title A to Z" },
+  { value: "title-desc", label: "Title Z to A" },
 ];
 
 const ALL_AUTHORS = "__all_authors__";
@@ -152,6 +153,7 @@ export function SavedContent({ initialResources }: SavedContentProps) {
                 onClick={resetFilters}
                 type="button"
               >
+                <RotateCcw aria-hidden="true" size={15} strokeWidth={1.8} />{" "}
                 Reset
               </button>
             )}
@@ -186,12 +188,14 @@ export function SavedContent({ initialResources }: SavedContentProps) {
                 onClick={resetFilters}
                 type="button"
               >
+                <RotateCcw aria-hidden="true" size={15} strokeWidth={1.8} />{" "}
                 Clear filters
               </button>
             )}
             {!hasActiveFilters && (
               <Link className={styles.browseLink} href="/browse">
-                Browse Resources <span aria-hidden="true">→</span>
+                Browse Resources{" "}
+                <ArrowRight aria-hidden="true" size={15} strokeWidth={1.8} />
               </Link>
             )}
           </div>

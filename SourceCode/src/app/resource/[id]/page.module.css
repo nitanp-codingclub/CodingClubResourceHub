@@ -35,6 +35,7 @@
 }
 
 .primaryAction {
+  gap: 8px;
   color: var(--accent-fg);
   background: var(--accent);
   border: none;

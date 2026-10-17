@@ -1,9 +1,10 @@
 "use client";
 
+import { Menu, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
+import { signOut } from "next-auth/react";
 import { useState } from "react";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -74,7 +75,11 @@ export function Navbar() {
           onClick={() => setMenuOpen((isOpen) => !isOpen)}
           type="button"
         >
-          {menuOpen ? "×" : "☰"}
+          {menuOpen ? (
+            <X aria-hidden="true" size={20} />
+          ) : (
+            <Menu aria-hidden="true" size={20} />
+          )}
         </button>
       </nav>
 
