@@ -8,10 +8,9 @@ import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
+import styles from "@/components/shared/ListPage.module.css";
 import { useSavedResources } from "@/lib/saved-resources";
 import type { ResourceSummary } from "@/types/resource";
-
-import styles from "./page.module.css";
 
 type SortOption = "title-asc" | "title-desc";
 

@@ -1,7 +1,6 @@
 import { Navbar } from "@/components/layout/Navbar";
-
-import styles from "./page.module.css";
-import loadingStyles from "./loading.module.css";
+import styles from "@/components/shared/ListPage.module.css";
+import loadingStyles from "@/components/shared/Skeleton.module.css";
 
 export default function RecentlyViewedLoading() {
   return (

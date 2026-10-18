@@ -11,7 +11,14 @@
   --color-bg-page: var(--bg-page);
   --color-accent: var(--accent);
   --ease-standard: cubic-bezier(0.4, 0.2, 0, 1);
-  --font-sans: var(--font-geist-sans, Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --font-sans: var(
+    --font-geist-sans,
+    Geist,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif
+  );
   --font-mono: var(--font-geist-mono, monospace);
 }
 
@@ -70,26 +77,26 @@ html {
   /* DARK THEME (Default) */
   --bg-page: #121212;
   --page-bg: #121212;
-  --surface: #1A1A1A;
+  --surface: #1a1a1a;
   --surface-elevated: #242424;
-  --border: #2C2C2B;
-  --border-strong: #3F3F3E;
-  --border-dashed: #3A3A38;
+  --border: #2c2c2b;
+  --border-strong: #3f3f3e;
+  --border-dashed: #3a3a38;
 
-  --text-primary: #EDEDED;
-  --text-secondary: #A8A6A1;
-  --text-muted: #706E69;
+  --text-primary: #ededed;
+  --text-secondary: #a8a6a1;
+  --text-muted: #706e69;
 
   /* Primary Terracotta Brand Accent */
-  --accent: #D46850;
-  --accent-hover: #E0765E;
+  --accent: #d46850;
+  --accent-hover: #e0765e;
   --accent-fg: #121212;
 
   --tag-bg: #252524;
-  --tag-text: #D6D4CF;
+  --tag-text: #d6d4cf;
 
-  --star-active: #D46850;
-  --star-inactive: #42403D;
+  --star-active: #d46850;
+  --star-inactive: #42403d;
 
   /* Utility aliases for ThemeToggle */
   --color-bg-surface: var(--surface);
@@ -99,55 +106,75 @@ html {
   --color-fg-muted: var(--text-muted);
 
   /* Page Module Custom Tokens */
-  --input-bg: #1A1A1A;
-  --input-placeholder: #706E69;
+  --input-bg: #1a1a1a;
+  --input-placeholder: #706e69;
   --skeleton-bg: rgba(255, 255, 255, 0.05);
   --overlay-bg: rgba(0, 0, 0, 0.7);
   --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   --card-hover-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.4);
   --file-icon-bg: rgba(212, 104, 80, 0.12);
-  --file-icon-color: #D46850;
+  --file-icon-color: #d46850;
   --success-bg: rgba(34, 197, 94, 0.08);
   --success-border: rgba(34, 197, 94, 0.2);
   --success-text: #4ade80;
   --error-text: #f87171;
   --notice-bg: rgba(212, 104, 80, 0.08);
   --notice-border: rgba(212, 104, 80, 0.2);
-  --notice-text: #D46850;
+  --notice-text: #d46850;
   --owner-bg: rgba(34, 197, 94, 0.08);
   --owner-border: rgba(34, 197, 94, 0.2);
   --owner-text: #4ade80;
-  --link-color: #D46850;
-  --link-hover: #E0765E;
+  --link-color: #d46850;
+  --link-hover: #e0765e;
   --badge-pdf-bg: rgba(212, 104, 80, 0.1);
   --badge-pdf-border: rgba(212, 104, 80, 0.2);
-  --badge-pdf-text: #D46850;
+  --badge-pdf-text: #d46850;
+
+  /* Terracotta Brand Gradient & Action Tokens */
+  --accent-gradient: linear-gradient(145deg, #d46850, #c2563e 62%, #b0462f);
+  --accent-gradient-shadow: 0 4px 12px rgba(212, 104, 80, 0.25);
+  --accent-gradient-shadow-hover: 0 6px 16px rgba(212, 104, 80, 0.35);
+  --on-accent: #ffffff;
+
+  /* Link Verification Status Tokens */
+  --info-text: #93c5fd;
+  --info-border: rgba(96, 165, 250, 0.35);
+  --info-bg: rgba(59, 130, 246, 0.14);
+  --info-hover-text: #ffffff;
+  --info-hover-border: rgba(96, 165, 250, 0.55);
+  --info-hover-bg: rgba(59, 130, 246, 0.25);
+  --info-disabled-text: #556077;
+  --info-disabled-border: rgba(148, 163, 184, 0.14);
+
+  /* Feature/Status Badges */
+  --feature-icon-warm: #8b4c3f;
+  --feature-icon-green: #5b7b5e;
 }
 
 html.light-theme {
   /* LIGHT THEME */
-  --bg-page: #F9F8F6;
-  --page-bg: #F9F8F6;
-  --surface: #FFFFFF;
-  --surface-elevated: #FFFFFF;
-  --border: #E5E3DC;
-  --border-strong: #C8C5BD;
-  --border-dashed: #D5D2CB;
+  --bg-page: #f9f8f6;
+  --page-bg: #f9f8f6;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --border: #e5e3dc;
+  --border-strong: #c8c5bd;
+  --border-dashed: #d5d2cb;
 
-  --text-primary: #1E1E1E;
-  --text-secondary: #5C5A55;
-  --text-muted: #8A8780;
+  --text-primary: #1e1e1e;
+  --text-secondary: #5c5a55;
+  --text-muted: #8a8780;
 
   /* Primary Terracotta Brand Accent */
-  --accent: #BF573F;
-  --accent-hover: #A94833;
-  --accent-fg: #FFFFFF;
+  --accent: #bf573f;
+  --accent-hover: #a94833;
+  --accent-fg: #ffffff;
 
-  --tag-bg: #F0EDE6;
-  --tag-text: #45433E;
+  --tag-bg: #f0ede6;
+  --tag-text: #45433e;
 
-  --star-active: #BF573F;
-  --star-inactive: #CBC8BF;
+  --star-active: #bf573f;
+  --star-inactive: #cbc8bf;
 
   /* Utility aliases for ThemeToggle */
   --color-bg-surface: var(--surface);
@@ -157,29 +184,49 @@ html.light-theme {
   --color-fg-muted: var(--text-muted);
 
   /* Page Module Custom Tokens */
-  --input-bg: #FFFFFF;
-  --input-placeholder: #A8A5A0;
+  --input-bg: #ffffff;
+  --input-placeholder: #a8a5a0;
   --skeleton-bg: rgba(0, 0, 0, 0.05);
   --overlay-bg: rgba(0, 0, 0, 0.4);
   --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   --card-hover-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.05);
   --file-icon-bg: rgba(191, 87, 63, 0.1);
-  --file-icon-color: #BF573F;
+  --file-icon-color: #bf573f;
   --success-bg: rgba(22, 163, 74, 0.08);
   --success-border: rgba(22, 163, 74, 0.2);
   --success-text: #15803d;
   --error-text: #dc2626;
   --notice-bg: rgba(191, 87, 63, 0.06);
   --notice-border: rgba(191, 87, 63, 0.2);
-  --notice-text: #BF573F;
+  --notice-text: #bf573f;
   --owner-bg: rgba(22, 163, 74, 0.08);
   --owner-border: rgba(22, 163, 74, 0.2);
   --owner-text: #15803d;
-  --link-color: #BF573F;
-  --link-hover: #A94833;
+  --link-color: #bf573f;
+  --link-hover: #a94833;
   --badge-pdf-bg: rgba(191, 87, 63, 0.08);
   --badge-pdf-border: rgba(191, 87, 63, 0.2);
-  --badge-pdf-text: #A94833;
+  --badge-pdf-text: #a94833;
+
+  /* Terracotta Brand Gradient & Action Tokens */
+  --accent-gradient: linear-gradient(145deg, #bf573f, #a94833 62%, #943a26);
+  --accent-gradient-shadow: 0 4px 12px rgba(191, 87, 63, 0.2);
+  --accent-gradient-shadow-hover: 0 6px 16px rgba(191, 87, 63, 0.3);
+  --on-accent: #ffffff;
+
+  /* Link Verification Status Tokens */
+  --info-text: #2563eb;
+  --info-border: rgba(37, 99, 235, 0.28);
+  --info-bg: rgba(37, 99, 235, 0.08);
+  --info-hover-text: #1d4ed8;
+  --info-hover-border: rgba(37, 99, 235, 0.45);
+  --info-hover-bg: rgba(37, 99, 235, 0.15);
+  --info-disabled-text: #94a3b8;
+  --info-disabled-border: rgba(148, 163, 184, 0.2);
+
+  /* Feature/Status Badges */
+  --feature-icon-warm: #8b4c3f;
+  --feature-icon-green: #5b7b5e;
 }
 
 /* ─── Base Reset ────────────────────────────────────────────────── */
@@ -193,7 +240,14 @@ html.light-theme {
 body {
   background: var(--page-bg);
   color: var(--text-primary);
-  font-family: var(--font-geist-sans, Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-family: var(
+    --font-geist-sans,
+    Geist,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif
+  );
   font-size: 0.875rem;
   font-weight: 400;
   line-height: 1.55;
@@ -264,7 +318,6 @@ html.light-theme .theme-toggle-button svg:last-child {
 }
 
 @keyframes pulse {
-
   0%,
   100% {
     opacity: 0.4;

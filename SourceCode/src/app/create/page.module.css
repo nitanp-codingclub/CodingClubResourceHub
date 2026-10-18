@@ -328,10 +328,10 @@
   gap: 6px;
   flex: 0 0 auto;
   padding: 0 18px;
-  color: #93c5fd;
-  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: var(--info-text);
+  border: 1px solid var(--info-border);
   border-radius: 10px;
-  background: rgba(59, 130, 246, 0.14);
+  background: var(--info-bg);
   cursor: pointer;
   font-size: 0.78rem;
   font-weight: 650;
@@ -342,14 +342,14 @@
 }
 
 .linkVerifyButton:hover:not(:disabled) {
-  color: #ffffff;
-  border-color: rgba(96, 165, 250, 0.55);
-  background: rgba(59, 130, 246, 0.25);
+  color: var(--info-hover-text);
+  border-color: var(--info-hover-border);
+  background: var(--info-hover-bg);
 }
 
 .linkVerifyButton:disabled {
-  color: #556077;
-  border-color: rgba(148, 163, 184, 0.14);
+  color: var(--info-disabled-text);
+  border-color: var(--info-disabled-border);
   background: transparent;
   cursor: not-allowed;
 }
@@ -360,7 +360,7 @@
   justify-content: center;
   flex: 0 0 auto;
   padding: 0 18px;
-  color: #ffffff;
+  color: var(--on-accent);
   border: 1px solid rgba(52, 211, 153, 0.45);
   border-radius: 10px;
   background: rgba(16, 185, 129, 0.22);
@@ -389,19 +389,19 @@
 .buttonSpinner {
   width: 13px;
   height: 13px;
-  border: 2px solid rgba(147, 197, 253, 0.35);
-  border-top-color: #93c5fd;
+  border: 2px solid var(--info-border);
+  border-top-color: var(--info-text);
   border-radius: 50%;
   animation: spin 700ms linear infinite;
 }
 
 .verifySuccess {
-  color: #4ade80;
+  color: var(--success-text);
   font-size: 0.72rem;
 }
 
 .verifyError {
-  color: #f87171;
+  color: var(--error-text);
   font-size: 0.72rem;
 }
 
@@ -507,7 +507,7 @@
   width: 15px;
   height: 15px;
   border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #fff;
+  border-top-color: var(--on-accent);
   border-radius: 50%;
   animation: spin 700ms linear infinite;
 }

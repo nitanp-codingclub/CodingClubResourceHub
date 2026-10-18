@@ -4,7 +4,7 @@ import { AlertTriangle, RotateCcw } from "lucide-react";
 import { useEffect } from "react";
 
 import { Navbar } from "@/components/layout/Navbar";
-import stateStyles from "./error.module.css";
+import stateStyles from "@/components/shared/StateStyles.module.css";
 import styles from "./page.module.css";
 
 type UploadedErrorProps = {

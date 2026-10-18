@@ -145,13 +145,13 @@
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  color: #fff;
+  color: var(--on-accent);
   border-radius: 8px;
-  background: linear-gradient(145deg, #3b82f6, #6366f1 62%, #7c3aed);
+  background: var(--accent-gradient);
   text-decoration: none;
   font-size: 0.8rem;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25);
+  box-shadow: var(--accent-gradient-shadow);
   transition:
     transform 140ms ease,
     box-shadow 140ms ease;
@@ -159,7 +159,7 @@
 
 .createShortcutBtn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(59, 130, 246, 0.35);
+  box-shadow: var(--accent-gradient-shadow-hover);
 }
 
 .grid {
@@ -210,13 +210,13 @@
   align-items: center;
   gap: 6px;
   padding: 10px 20px;
-  color: #fff;
+  color: var(--on-accent);
   border-radius: 8px;
-  background: linear-gradient(145deg, #3b82f6, #6366f1 62%, #7c3aed);
+  background: var(--accent-gradient);
   font-size: 0.84rem;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.22);
+  box-shadow: var(--accent-gradient-shadow);
   transition:
     transform 140ms ease,
     box-shadow 140ms ease;
@@ -225,7 +225,7 @@
 .actionLink:hover,
 .actionLink:focus-visible {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(59, 130, 246, 0.35);
+  box-shadow: var(--accent-gradient-shadow-hover);
   outline: none;
 }
 

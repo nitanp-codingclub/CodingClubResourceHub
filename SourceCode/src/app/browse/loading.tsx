@@ -1,7 +1,6 @@
 import { Navbar } from "@/components/layout/Navbar";
-
+import loadingStyles from "@/components/shared/Skeleton.module.css";
 import styles from "./page.module.css";
-import loadingStyles from "./loading.module.css";
 
 export default function BrowseLoading() {
   return (

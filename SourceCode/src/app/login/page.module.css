@@ -44,7 +44,7 @@
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #22c55e;
+  background: var(--success-text);
 }
 
 .brandSubtitle {
@@ -242,11 +242,11 @@
 }
 
 .magenta {
-  background: #8B4C3F;
+  background: var(--feature-icon-warm);
 }
 
 .green {
-  background: #5B7B5E;
+  background: var(--feature-icon-green);
 }
 
 .agreement {
