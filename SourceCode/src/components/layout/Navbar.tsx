@@ -13,6 +13,7 @@ import styles from "./Navbar.module.css";
 const navigationItems = [
   { label: "Home", href: "/home" },
   { label: "Browse", href: "/browse" },
+  { label: "My Resources", href: "/uploaded" },
   { label: "Create Resource", href: "/create" },
 ];
 
@@ -22,6 +23,7 @@ export function Navbar() {
 
   function isItemActive(href: string) {
     if (pathname === href) return true;
+    if (href === "/uploaded" && pathname === "/my-resources") return true;
     return href === "/browse" && pathname?.startsWith("/resource/");
   }
 

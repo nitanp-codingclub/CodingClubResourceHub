@@ -9,6 +9,7 @@ import styles from "./Footer.module.css";
 const quickLinks = [
   { label: "Home", href: "/home" },
   { label: "Browse", href: "/browse" },
+  { label: "My Resources", href: "/uploaded" },
   { label: "Create Resource", href: "/create" },
 ];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, RotateCcw } from "lucide-react";
+import { ArrowRight, FolderCheck, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -97,10 +97,18 @@ export function BrowseContent({ initialResources }: BrowseContentProps) {
 
       <main className={styles.main}>
         <section className={styles.hero}>
-          <h1 className={styles.heading}>Browse Resources</h1>
-          <p className={styles.subheading}>
-            Search and filter notes, sheets, and links shared by the community.
-          </p>
+          <div className={styles.heroRow}>
+            <div>
+              <h1 className={styles.heading}>Browse Resources</h1>
+              <p className={styles.subheading}>
+                Search and filter notes, sheets, and links shared by the community.
+              </p>
+            </div>
+            <Link className={styles.myUploadsBadge} href="/uploaded">
+              <FolderCheck aria-hidden="true" size={15} strokeWidth={1.8} />
+              My Uploads
+            </Link>
+          </div>
         </section>
 
         <div className={styles.toolbar}>
