@@ -1,250 +1,172 @@
 # Coding Club Resource Hub
 
-A centralized Resource Hub for the Coding Club, NIT Andhra Pradesh.
+<div align="center">
 
-The platform is intended to help Coding Club members discover, organize,
-save, and access academic and project-related resources such as notes,
-PDFs, documents, presentations, and useful external links.
+![Next.js](https://img.shields.io/badge/Next.js-16.3.5-black?style=for-the-badge&logo=next.js)
+![React](https://img.shields.io/badge/React-19.2.8-61DAFB?style=for-the-badge&logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=for-the-badge&logo=typescript)
+![Prisma](https://img.shields.io/badge/Prisma-6.12.0-2D3748?style=for-the-badge&logo=prisma)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-336791?style=for-the-badge&logo=postgresql)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss)
 
-## Project Overview
+**A modern, centralized academic & project resource discovery platform built for the Coding Club, National Institute of Technology Andhra Pradesh (NIT Andhra Pradesh).**
 
-The Coding Club Resource Hub is being developed as a dedicated section
-of the Coding Club website.
+[Quickstart](#quick-start) • [Features](#key-features) • [Architecture](#architecture-overview) • [Documentation](#documentation) • [Tech Stack](#technology-stack)
 
-The platform is designed to provide:
+</div>
 
--   Secure user authentication
--   Resource browsing and searching
--   Resource categorization using tags
--   Saved resources
--   Recently viewed resources
--   Resource creation and sharing
--   File and external-link based resources
--   Resource details and content viewing
+---
 
-## Current Pages
+## Overview
 
-  ------------------------------------------------------------------------
-  Page             Route               Description
-  ---------------- ------------------- -----------------------------------
-  Login            `/login`            User sign-in page
+The **Coding Club Resource Hub** is designed to help students, developers, and club members discover, organize, save, and access curated project-related materials, academic notes, lecture slides, research papers, PDFs, code templates, spreadsheets, and verified external learning links in one place.
 
-  Home             `/home`             Personalized resource dashboard
+---
 
-  Browse           `/browse`           Search and filter available
-                                       resources
+## Key Features
 
-  Create Resource  `/create`           Create and share a resource
+- **Institutional Google OAuth (NIT-AP)**: Fast sign-in restricted to `@*.nitandhra.ac.in` domain accounts with automatic student roll number extraction.
+- **Rich Resource Uploads**: Support for multi-file attachments (PDF, DOC, PPT, XLS, TXT, images) and external web references with automatic tagging.
+- **Google Safe Browsing Link Scanning**: Real-time validation of user-submitted external links against Google's Safe Browsing API v4 to shield students from malware and phishing threats.
+- **Dynamic Search & Filtering**: Multi-tag filtering, keyword search, format-specific filters, and sorting (latest, oldest, alphabetical).
+- **Personalized Home Dashboard**: Dedicated sections for **Recently Viewed** resources and **Saved Bookmarks** for instant retrieval.
+- **Zero-Dependency Streaming ZIP Downloads**: Custom high-performance in-memory ZIP writer that bundles all files for a resource on the fly without heavy third-party compression packages.
+- **Owner Edit & Management Suite**: Authors can update resource titles, re-tag resources, append or remove files, and manage external links.
+- **Modern Adaptive Theming**: Built-in dark/light mode toggle utilizing CSS variables and the native browser View Transitions API for smooth circular transition reveals.
 
-  Resource Detail  `/resource/[id]`    View a specific resource and its
-                                       contents
-  ------------------------------------------------------------------------
+---
 
-The root route (`/`) is also present and currently acts as the
-application's entry point.
+## Application Routes & Navigation
 
-## Technology Stack
+| Route | Page | Purpose |
+| :--- | :--- | :--- |
+| `/` | Landing / Entry | Automatic redirect to `/home` (if signed in) or `/login` |
+| `/login` | Sign-in | Institutional Google OAuth sign-in |
+| `/home` | Dashboard | Personalized dashboard with stats, recently viewed, and saved resources |
+| `/browse` | Resource Catalog | Search, filter by tags, filter by file types, and sort resources |
+| `/create` | Create Resource | Upload files, add links, verify URLs, and assign subject tags |
+| `/resource/[id]` | Resource Details | View files, stream downloads, access links, and owner edit modal |
+| `/saved` | Saved Resources | Dedicated catalog of all bookmarked resources |
+| `/recently-viewed` | History | Chronological history of recently viewed resources |
+| `/uploaded` / `/my-resources` | My Uploads | Manage resources authored by the logged-in user |
 
-### Frontend
+---
 
--   Next.js
--   React
--   TypeScript
--   CSS / CSS Modules
--   npm
--   NextAuth for authentication
+## Architecture Overview
 
-### Backend
+```mermaid
+graph LR
+    User["Student / Member Browser"]
 
--   Node.js
--   Express
--   TypeScript
--   Prisma ORM
+    subgraph App["Next.js 16 (SourceCode)"]
+        RSC["React Server Components<br/>(home, browse, detail)"]
+        CC["Client Components<br/>(BrowseContent, EditModal)"]
+        API["Route Handlers<br/>(/api/resources, /api/auth)"]
+        Prisma["Prisma ORM (src/lib/db.ts)"]
+        SafeBrowsing["Safe Browsing Validator"]
+        ZipWriter["Buffer ZIP Packager"]
+    end
 
-### Database
+    subgraph External["Storage & Services"]
+        DB[("PostgreSQL Database")]
+        Uploads[("Local Disk (public/uploads)")]
+        GoogleAuth["Google OAuth 2.0"]
+        GoogleAPI["Google Safe Browsing API"]
+    end
 
--   PostgreSQL
--   Prisma schema
--   SQL schema maintained in `DB/schema.sql`
+    User <--> App
+    RSC --> Prisma
+    CC <--> API
+    API --> Prisma
+    API --> SafeBrowsing
+    API --> ZipWriter
+    Prisma <--> DB
+    ZipWriter <--> Uploads
+    SafeBrowsing <--> GoogleAPI
+    App <--> GoogleAuth
+```
+
+---
 
 ## Project Structure
 
-``` text
+```text
 CodingClubResourceHub/
-│
-├── DB/
-│   └── schema.sql
-│
-├── backend/
-│   ├── prisma/
+├── SourceCode/                    # Next.js Full-Stack Application
+│   ├── src/
+│   │   ├── app/                   # App Router pages and API route handlers
+│   │   │   ├── api/               # Backend API endpoints
+│   │   │   │   ├── auth/          # NextAuth Google OAuth route
+│   │   │   │   ├── resources/     # Resource CRUD, saves, recent, uploaded, download
+│   │   │   │   └── verify-link/   # Safe Browsing link validator route
+│   │   │   ├── browse/            # Browse & search catalog
+│   │   │   ├── create/            # Resource upload page
+│   │   │   ├── home/              # Dashboard
+│   │   │   ├── login/             # Sign-in page
+│   │   │   ├── resource/[id]/     # Resource detail view & editor
+│   │   │   ├── saved/             # Bookmarks list
+│   │   │   ├── recently-viewed/   # Access history
+│   │   │   └── uploaded/          # User-uploaded resources list
+│   │   ├── components/            # Reusable UI & Resource components
+│   │   │   ├── layout/            # Navbar, Footer
+│   │   │   ├── resources/         # ResourceCard, FilterBar, TagMultiSelect, EditModal
+│   │   │   ├── shared/            # Common layouts and skeletons
+│   │   │   └── ui/                # Buttons, Inputs, Modals, Tags, Lucide Icons
+│   │   ├── lib/                   # Database client, queries, storage, theme
+│   │   ├── types/                 # TypeScript type definitions
+│   │   └── auth.ts                # NextAuth v5 authentication configuration
+│   ├── prisma/                    # Prisma Schema definition
 │   │   └── schema.prisma
-│   │
-│   ├── src/
-│   │   ├── lib/
-│   │   │   └── prisma.ts
-│   │   │
-│   │   ├── routes/
-│   │   │   └── users.ts
-│   │   │
-│   │   └── index.ts
-│   │
-│   ├── .gitignore
+│   ├── DBSchema/                  # SQL DDL schemas and migration scripts
+│   ├── public/                    # Static assets and uploads
 │   ├── package.json
-│   ├── package-lock.json
-│   └── tsconfig.json
+│   └── biome.json                 # Biome linting and formatting rules
 │
-├── frontend/
-│   │
-│   ├── .agents/
-│   │   └── skills/
-│   │       └── prisma-composer/
-│   │           └── SKILL.md
-│   │
-│   ├── public/
-│   │   └── images/
-│   │       └── coding-club-logo.png
-│   │
-│   ├── src/
-│   │   │
-│   │   ├── app/
-│   │   │   ├── api/
-│   │   │   │   └── auth/
-│   │   │   │       └── [...nextauth]/
-│   │   │   │           └── route.ts
-│   │   │   │
-│   │   │   ├── login/
-│   │   │   │   ├── page.tsx
-│   │   │   │   └── page.module.css
-│   │   │   │
-│   │   │   ├── home/
-│   │   │   │   ├── page.tsx
-│   │   │   │   ├── HomeContent.tsx
-│   │   │   │   └── page.module.css
-│   │   │   │
-│   │   │   ├── browse/
-│   │   │   │   └── page.tsx
-│   │   │   │
-│   │   │   ├── create/
-│   │   │   │   ├── page.tsx
-│   │   │   │   └── page.module.css
-│   │   │   │
-│   │   │   ├── resource/
-│   │   │   │   └── [id]/
-│   │   │   │       └── page.tsx
-│   │   │   │
-│   │   │   ├── favicon.ico
-│   │   │   ├── globals.css
-│   │   │   ├── layout.tsx
-│   │   │   └── page.tsx
-│   │   │
-│   │   ├── components/
-│   │   │   ├── layout/
-│   │   │   │   ├── Footer.tsx
-│   │   │   │   ├── Navbar.tsx
-│   │   │   │   └── Navbar.module.css
-│   │   │   │
-│   │   │   ├── resources/
-│   │   │   │   ├── FilterBar.tsx
-│   │   │   │   ├── ResourceCard.tsx
-│   │   │   │   ├── ResourceCard.module.css
-│   │   │   │   ├── ResourceFileList.tsx
-│   │   │   │   ├── ResourceGrid.tsx
-│   │   │   │   ├── ResourceViewer.tsx
-│   │   │   │   └── SearchBar.tsx
-│   │   │   │
-│   │   │   └── ui/
-│   │   │       ├── Button.tsx
-│   │   │       ├── Input.tsx
-│   │   │       ├── Modal.tsx
-│   │   │       └── Tag.tsx
-│   │   │
-│   │   ├── data/
-│   │   │   └── mockResources.ts
-│   │   │
-│   │   ├── lib/
-│   │   │   ├── api.ts
-│   │   │   └── utils.ts
-│   │   │
-│   │   ├── types/
-│   │   │   └── resource.ts
-│   │   │
-│   │   └── auth.ts
-│   │
-│   ├── .gitignore
-│   ├── CLAUDE.md
-│   ├── README.md
-│   ├── biome.json
-│   ├── next.config.ts
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── postcss.config.mjs
-│   └── tsconfig.json
+├── docs/                          # Detailed Technical Documentation
+│   ├── ARCHITECTURE.md            # In-depth architectural & security specification
+│   ├── DATABASE_SCHEMA.md         # Database ER diagram, table schemas, and indexes
+│   ├── API_REFERENCE.md           # REST API endpoints, request bodies, and responses
+│   └── SETUP_GUIDE.md             # Local setup, environment config, and troubleshooting
 │
-└── README.md
+└── README.md                      # Project documentation entry point
 ```
 
-## Frontend Organization
+## Documentation
 
-### `src/app/`
+For comprehensive technical specifications, please consult the dedicated documentation in the `docs/` directory:
 
-Contains Next.js App Router pages and route handlers.
+- [**System Architecture**](docs/ARCHITECTURE.md): Deep dive into server components, auth flow, security model, and storage runtime.
+- [**Database Schema**](docs/DATABASE_SCHEMA.md): Complete ER diagram, table specifications, foreign keys, and indexes.
+- [**REST API Reference**](docs/API_REFERENCE.md): Detailed API endpoint documentation with parameters and JSON payloads.
+- [**Setup & Contribution Guide**](docs/SETUP_GUIDE.md): Step-by-step local installation, Google Cloud setup, and troubleshooting.
 
--   `login/` - authentication UI
--   `home/` - personalized home page
--   `browse/` - resource discovery and filtering
--   `create/` - resource creation
--   `resource/[id]/` - individual resource detail page
--   `api/auth/` - NextAuth route handler
+---
 
-### `src/components/layout/`
+## Available Scripts
 
-Shared layout components such as the navigation bar and footer.
+Inside `SourceCode/`:
 
-### `src/components/resources/`
+- `npm run dev`: Starts the Next.js development server with hot-reloading.
+- `npm run build`: Compiles the application for production.
+- `npm run start`: Starts the compiled production server.
+- `npm run lint`: Runs Biome code checks for lint errors.
+- `npm run format`: Formats source files using Biome.
 
-Reusable resource-related components including:
+---
 
--   Resource cards
--   Resource grids
--   Search
--   Filters
--   Resource file lists
--   Resource viewer
+## Technology Stack
 
-### `src/components/ui/`
+- **Framework**: [Next.js](https://nextjs.org/) 16 (App Router)
+- **Frontend UI**: [React](https://react.dev/) 19 & [Tailwind CSS](https://tailwindcss.com/) v4
+- **Language**: [TypeScript](https://www.typescriptlang.org/)
+- **Database & ORM**: [PostgreSQL](https://www.postgresql.org/) & [Prisma ORM](https://www.prisma.io/)
+- **Authentication**: [Auth.js / NextAuth](https://authjs.dev/)
+- **Icons**: [Lucide React](https://lucide.dev/)
+- **Linter & Formatter**: [Biome](https://biomejs.dev/)
+- **Link Security**: [Google Safe Browsing API](https://developers.google.com/safe-browsing)
 
-Generic reusable UI components such as buttons, inputs, modals, and
-tags.
+---
 
-### `src/data/`
+## License & Credits
 
-Temporary/static data used while backend functionality is being
-developed.
-
-### `src/lib/`
-
-Shared frontend utilities and API communication.
-
-### `src/types/`
-
-TypeScript types and interfaces used across the frontend.
-
-### `backend/`
-
-Contains the server-side application, Prisma configuration, routes, and
-database access logic.
-
-### `DB/`
-
-Contains database-related SQL/schema documentation.
-
-## Development Notes
-
--   Keep `node_modules/` out of version control.
--   Keep environment files such as `.env` out of version control.
--   Reuse existing components before creating duplicates.
--   Keep shared UI components in `src/components/`.
--   Keep page-specific styles next to their page when using CSS Modules.
--   Keep resource data types in `src/types/`.
--   Keep API communication in `src/lib/`.
--   Use mock data only where real backend data is not yet available.
+Created by the Coding Club, National Institute Of Technology Andhra Pradesh. MIT LICENSE.
