@@ -99,7 +99,7 @@ The backend consists of server-side Next.js Route Handlers (`src/app/api/**/rout
 Encapsulates common database queries executed directly inside Server Components:
 - `fetchAllResourcesFromDB()`: Retrieves all published resources formatted as `ResourceSummary` objects, including tags, file types, authors, and user bookmark status.
 - `fetchSavedResourcesFromDB()`: Fetches resources marked as saved by the authenticated user.
-- `fetchRecentlyViewedFromDB()`: Fetches history of resources viewed by the user, ordered by `viewed_at DESC`.
+- `fetchRecentlyViewedResourcesFromDB()`: Fetches history of resources viewed by the user, ordered by `viewed_at DESC`.
 - `fetchUploadedResources()`: Fetches all resources uploaded by the logged-in user.
 
 ### REST API Endpoints

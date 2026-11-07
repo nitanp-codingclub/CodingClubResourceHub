@@ -9,9 +9,9 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-336791?style=for-the-badge&logo=postgresql)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss)
 
-**A modern, centralized academic & project resource discovery platform built for the Coding Club, National Institute of Technology Andhra Pradesh (NIT Andhra Pradesh).**
+**A modern, centralized academic & project resource discovery platform built by the Coding Club, National Institute of Technology Andhra Pradesh (NIT Andhra Pradesh).**
 
-[Quickstart](#quick-start) • [Features](#key-features) • [Architecture](#architecture-overview) • [Documentation](#documentation) • [Tech Stack](#technology-stack)
+[Quickstart](docs/SETUP_GUIDE.md) • [Features](#key-features) • [Architecture](#architecture-overview) • [Documentation](#documentation) • [Tech Stack](#technology-stack)
 
 </div>
 
@@ -40,7 +40,7 @@ The **Coding Club Resource Hub** is designed to help students, developers, and c
 
 | Route | Page | Purpose |
 | :--- | :--- | :--- |
-| `/` | Landing / Entry | Automatic redirect to `/home` (if signed in) or `/login` |
+| `/` | Landing / Entry | Redirects to `/login` (which forwards authenticated users to `/home`) |
 | `/login` | Sign-in | Institutional Google OAuth sign-in |
 | `/home` | Dashboard | Personalized dashboard with stats, recently viewed, and saved resources |
 | `/browse` | Resource Catalog | Search, filter by tags, filter by file types, and sort resources |
@@ -103,6 +103,7 @@ CodingClubResourceHub/
 │   │   │   ├── create/            # Resource upload page
 │   │   │   ├── home/              # Dashboard
 │   │   │   ├── login/             # Sign-in page
+│   │   │   ├── my-resources/      # User-uploaded resources list (alias)
 │   │   │   ├── resource/[id]/     # Resource detail view & editor
 │   │   │   ├── saved/             # Bookmarks list
 │   │   │   ├── recently-viewed/   # Access history

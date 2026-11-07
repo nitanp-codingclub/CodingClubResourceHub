@@ -125,10 +125,14 @@ The central entity representing a shared bundle of files and/or external links.
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `resource_id` | `UUID` | `PRIMARY KEY`, Default `gen_random_uuid()` | Unique resource identifier |
-| `folder_id` | `UUID` | `NOT NULL`, `FK` -> `folders(folder_id)` | Linked folder container (`ON DELETE CASCADE`) |
+| `title` | `VARCHAR` | `NULLABLE` / Optional | Legacy backward-compatible title column (titles are canonically stored in `folders.name`) |
+| `folder_id` | `UUID` | `FK` -> `folders(folder_id)` | Linked folder container (`ON DELETE CASCADE` in Prisma / `SET NULL` in SQL DDL) |
 | `uploaded_by` | `UUID` | `NOT NULL`, `FK` -> `users(user_id)` | Owner/uploader ID (`ON DELETE CASCADE`) |
 | `created_at` | `TIMESTAMP` | Default `CURRENT_TIMESTAMP` | Resource publication timestamp |
 | `updated_at` | `TIMESTAMP` | Default `CURRENT_TIMESTAMP` | Last modified timestamp |
+
+> [!NOTE]
+> In the application data layer (`schema.prisma`), resource titles are stored in the linked `folders` model (`folders.name`). For backward compatibility with databases initialized via raw SQL (`schema.sql`), the backend dynamically checks `information_schema.columns` at runtime and populates the `title` column if present.
 
 **Indexes:**
 - `idx_resources_folder_id` ON `resources(folder_id)`
@@ -228,7 +232,7 @@ npx prisma db push
 ```
 
 ### Option B: Using SQL DDL File
-Execute `SourceCode/DBSchema/schema.sql` against your PostgreSQL server:
+Execute `SourceCode/DBSchema/schema.sql` against your PostgreSQL server (connects to default `postgres` database, creates `ResourceHubDB`, and builds tables):
 ```bash
 psql -U postgres -d postgres -f SourceCode/DBSchema/schema.sql
 ```

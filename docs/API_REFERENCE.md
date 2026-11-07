@@ -35,13 +35,9 @@ Creates a new resource with associated files, tags, and external links.
 #### Response `201 Created`
 ```json
 {
-  "message": "Resource created successfully",
+  "success": true,
   "data": {
-    "resource_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-    "folder_id": "c9bf9e57-1685-4c89-bafb-ff5af830be8a",
-    "uploaded_by": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
-    "created_at": "2026-11-05T10:30:00.000Z",
-    "updated_at": "2026-11-05T10:30:00.000Z"
+    "resource_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
   }
 }
 ```
@@ -54,20 +50,11 @@ Creates a new resource with associated files, tags, and external links.
 ---
 
 ### 2.2 List Resources
-Searches, filters, and paginates through published resources.
+Fetches all published resources ordered chronologically (`created_at DESC`). Dynamic searching, multi-tag filtering, file format filters, and sorting are executed client-side (or via `fetchAllResourcesFromDB()` in Server Components).
 
 - **URL**: `/api/resources`
 - **Method**: `GET`
 - **Auth Required**: No (User ID is extracted if session is present to set `savedByCurrentUser`)
-
-#### Query Parameters
-| Parameter | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `search` | `string` | `""` | Search query matching titles, tags, or authors |
-| `tags` | `string` | `""` | Comma-separated list of tag names to filter by |
-| `sort` | `string` | `"latest"` | Sort order: `"latest"`, `"oldest"`, `"popular"` |
-| `page` | `number` | `1` | Pagination page number |
-| `limit` | `number` | `20` | Maximum number of items per page |
 
 #### Response `200 OK`
 ```json
@@ -77,8 +64,10 @@ Searches, filters, and paginates through published resources.
     "title": "Data Structures & Algorithms in C++",
     "author": "Aditya Verma",
     "authorAvatar": "https://lh3.googleusercontent.com/...",
-    "fileTypes": ["pdf", "link"],
     "tags": ["dsa", "c++", "competitive-programming"],
+    "fileTypes": ["pdf"],
+    "filesCount": 1,
+    "linksCount": 1,
     "savedByCurrentUser": true,
     "createdAt": "2026-11-05T10:30:00.000Z"
   }
@@ -220,7 +209,7 @@ Fetches resources viewed by the current user ordered by most recently accessed.
 - **Auth Required**: Yes
 
 #### Response `200 OK`
-Returns array of `ResourceSummary` objects sorted by `viewed_at DESC`.
+Returns array of resource objects (`id`, `title`, `author`, `authorAvatar`, `tags`, `fileTypes`, `filesCount`, `linksCount`, `savedByCurrentUser`, `createdAt`) sorted by `viewed_at DESC`.
 
 ---
 
@@ -232,7 +221,7 @@ Fetches all resources bookmarked by the authenticated user.
 - **Auth Required**: Yes
 
 #### Response `200 OK`
-Returns array of `ResourceSummary` objects sorted by `saved_at DESC`.
+Returns array of resource objects (`id`, `title`, `author`, `authorAvatar`, `tags`, `fileTypes`, `filesCount`, `linksCount`, `savedByCurrentUser: true`, `createdAt`) sorted by `saved_at DESC`.
 
 ---
 
@@ -244,7 +233,7 @@ Fetches resources created by the current user.
 - **Auth Required**: Yes
 
 #### Response `200 OK`
-Returns array of `ResourceSummary` objects uploaded by the authenticated user.
+Returns array of resource objects (`id`, `title`, `author`, `authorAvatar`, `tags`, `fileTypes`, `filesCount`, `linksCount`, `savedByCurrentUser`, `createdAt`) uploaded by the authenticated user.
 
 ---
 
@@ -268,16 +257,19 @@ Verifies an external URL against Google Safe Browsing API v4.
 #### Response `200 OK` (Safe URL)
 ```json
 {
+  "verified": true,
   "safe": true,
-  "message": "URL verified as safe by Google Safe Browsing."
+  "url": "https://github.com/nitandhra-coding-club",
+  "message": "URL verified as safe."
 }
 ```
 
 #### Response `200 OK` (Flagged / Unsafe URL)
 ```json
 {
+  "verified": true,
   "safe": false,
-  "error": "This URL is flagged as unsafe by Google Safe Browsing (MALWARE)."
+  "error": "This URL has been flagged as unsafe by Google Safe Browsing."
 }
 ```
 
