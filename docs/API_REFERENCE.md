@@ -67,7 +67,7 @@ Fetches all published resources ordered chronologically (`created_at DESC`). Dyn
     "tags": ["dsa", "c++", "competitive-programming"],
     "fileTypes": ["pdf"],
     "filesCount": 1,
-    "linksCount": 1,
+    "linksCount": 0,
     "savedByCurrentUser": true,
     "createdAt": "2026-11-05T10:30:00.000Z"
   }
