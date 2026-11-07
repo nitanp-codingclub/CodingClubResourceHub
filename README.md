@@ -170,4 +170,4 @@ Inside `SourceCode/`:
 
 ## License & Credits
 
-Created by the Coding Club, National Institute Of Technology Andhra Pradesh. MIT LICENSE.
+Created by the Coding Club, National Institute Of Technology Andhra Pradesh. Check [LICENSE](LICENSE) for more information.
