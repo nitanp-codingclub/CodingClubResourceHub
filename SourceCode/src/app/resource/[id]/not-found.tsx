@@ -2,14 +2,15 @@ import { ArrowLeft, Search } from "lucide-react";
 import Link from "next/link";
 
 import { Navbar } from "@/components/layout/Navbar";
+import { GameOfLifeCanvas } from "@/components/shared/GameOfLifeCanvas";
 import stateStyles from "./not-found.module.css";
-import styles from "./page.module.css";
 
 export default function ResourceNotFound() {
   return (
-    <div className={styles.page}>
+    <div className={stateStyles.page}>
+      <GameOfLifeCanvas />
       <Navbar />
-      <main className={styles.main}>
+      <main className={stateStyles.main}>
         <div className={stateStyles.wrapper}>
           <span aria-hidden="true" className={stateStyles.icon}>
             <Search size={28} strokeWidth={1.8} />

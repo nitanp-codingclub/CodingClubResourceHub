@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useEffect } from "react";
 
 import { Navbar } from "@/components/layout/Navbar";
+import { GameOfLifeCanvas } from "@/components/shared/GameOfLifeCanvas";
 import stateStyles from "./not-found.module.css";
-import styles from "./page.module.css";
 
 export default function ResourceError({
   error,
@@ -19,9 +19,10 @@ export default function ResourceError({
     console.error("Resource detail page failed to load:", error);
   }, [error]);
   return (
-    <div className={styles.page}>
+    <div className={stateStyles.page}>
+      <GameOfLifeCanvas />
       <Navbar />
-      <main className={styles.main}>
+      <main className={stateStyles.main}>
         <div className={stateStyles.wrapper}>
           <span aria-hidden="true" className={stateStyles.icon}>
             <AlertTriangle size={28} strokeWidth={1.8} />
