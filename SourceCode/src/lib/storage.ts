@@ -9,6 +9,38 @@ export class FileValidationError extends Error {
 	}
 }
 
+export const MAX_FILE_SIZE_BYTES = 30 * 1024 * 1024;
+export const MAX_TOTAL_UPLOAD_BYTES = 60 * 1024 * 1024;
+export const MAX_FILES_PER_RESOURCE = 20;
+
+export function validateUploadBatch(
+	files: File[],
+	existingFileCount = 0,
+): void {
+	const nonEmptyFiles = files.filter((f) => f instanceof File && f.size > 0);
+	if (existingFileCount + nonEmptyFiles.length > MAX_FILES_PER_RESOURCE) {
+		throw new FileValidationError(
+			`A resource can have at most ${MAX_FILES_PER_RESOURCE} files.`,
+		);
+	}
+
+	let totalBytes = 0;
+	for (const file of nonEmptyFiles) {
+		if (file.size > MAX_FILE_SIZE_BYTES) {
+			throw new FileValidationError(
+				`File "${file.name}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`,
+			);
+		}
+		totalBytes += file.size;
+	}
+
+	if (totalBytes > MAX_TOTAL_UPLOAD_BYTES) {
+		throw new FileValidationError(
+			`Total upload size exceeds the ${MAX_TOTAL_UPLOAD_BYTES / (1024 * 1024)} MB limit.`,
+		);
+	}
+}
+
 const ALLOWED_EXTENSIONS = new Set([
 	".pdf",
 	".txt",
@@ -172,6 +204,12 @@ export type StoredFile =
 
 export async function saveFileLocally(file: File): Promise<StoredFile>
 {
+	if (file.size > MAX_FILE_SIZE_BYTES) {
+		throw new FileValidationError(
+			`File "${file.name}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`
+		);
+	}
+
 	const sanitizedOriginalName = path.basename(file.name).replace(/[^a-zA-Z0-9.-]/g, "_");
 	const ext = path.extname(sanitizedOriginalName).toLowerCase();
 

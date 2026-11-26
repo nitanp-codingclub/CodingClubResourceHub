@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { FileValidationError, saveFileLocally, StoredFile } from "@/lib/storage";
+import {
+  FileValidationError,
+  saveFileLocally,
+  StoredFile,
+  validateUploadBatch,
+} from "@/lib/storage";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
 import { normalizeSafeExternalUrl } from "@/lib/url";
 import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
@@ -183,6 +188,8 @@ export async function PATCH(
     const uniqueTagNames = Array.from(
       new Set(rawTagNames.map((t) => t.trim().toLowerCase()))
     ).filter(Boolean);
+
+    validateUploadBatch(newFiles, existingFileIds.length);
 
     // Save newly uploaded files to local storage
     const savedNewFiles: StoredFile[] = [];

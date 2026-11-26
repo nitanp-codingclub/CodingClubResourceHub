@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { FileValidationError, saveFileLocally, StoredFile } from "@/lib/storage";
+import {
+	FileValidationError,
+	saveFileLocally,
+	StoredFile,
+	validateUploadBatch,
+} from "@/lib/storage";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { Prisma } from "@prisma/client";
@@ -68,6 +73,8 @@ export async function POST(request: Request) {
 				{ status: safeBrowsingCheck.status }
 			);
 		}
+
+		validateUploadBatch(files);
 
 		const savedFiles: StoredFile[] = [];
 

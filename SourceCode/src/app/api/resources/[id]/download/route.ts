@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 
 import { NextResponse } from "next/server";
@@ -8,8 +9,6 @@ import { db } from "@/lib/db";
 import { resolveStoredFilePath } from "@/lib/storage";
 
 export const runtime = "nodejs";
-
-// --- Minimal dependency-free ZIP writer (stored / no compression) -----------
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -21,12 +20,25 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-function crc32(buffer: Buffer): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < buffer.length; i++) {
-    crc = CRC_TABLE[(crc ^ buffer[i]) & 0xff] ^ (crc >>> 8);
+function updateCrc32(crc: number, chunk: Buffer): number {
+  let c = crc ^ 0xffffffff;
+  for (let i = 0; i < chunk.length; i++) {
+    c = CRC_TABLE[(c ^ chunk[i]) & 0xff] ^ (c >>> 8);
   }
-  return (crc ^ 0xffffffff) >>> 0;
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+async function computeFileCrcAndSize(
+  diskPath: string,
+): Promise<{ crc: number; size: number }> {
+  let crc = 0;
+  let size = 0;
+  for await (const chunk of createReadStream(diskPath)) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    crc = updateCrc32(crc, buf);
+    size += buf.length;
+  }
+  return { crc, size };
 }
 
 function dosDateTime(date: Date) {
@@ -35,57 +47,78 @@ function dosDateTime(date: Date) {
   return { time, day };
 }
 
-function buildZip(entries: { name: string; data: Buffer }[]): Buffer {
+function createStreamingZip(
+  entries: { name: string; diskPath: string }[],
+): ReadableStream<Uint8Array> {
   const { time, day } = dosDateTime(new Date());
-  const localParts: Buffer[] = [];
-  const centralParts: Buffer[] = [];
-  let offset = 0;
 
-  for (const { name, data } of entries) {
-    const nameBuf = Buffer.from(name, "utf8");
-    const crc = crc32(data);
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        const centralParts: Buffer[] = [];
+        let offset = 0;
 
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0x0800, 6); // UTF-8 file names
-    local.writeUInt16LE(0, 8); // stored
-    local.writeUInt16LE(time, 10);
-    local.writeUInt16LE(day, 12);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(nameBuf.length, 26);
-    local.writeUInt16LE(0, 28);
-    localParts.push(local, nameBuf, data);
+        for (const { name, diskPath } of entries) {
+          const { crc, size } = await computeFileCrcAndSize(diskPath);
+          const nameBuf = Buffer.from(name, "utf8");
 
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(0x0800, 8);
-    central.writeUInt16LE(0, 10);
-    central.writeUInt16LE(time, 12);
-    central.writeUInt16LE(day, 14);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(nameBuf.length, 28);
-    central.writeUInt32LE(offset, 42);
-    centralParts.push(central, nameBuf);
+          const local = Buffer.alloc(30);
+          local.writeUInt32LE(0x04034b50, 0);
+          local.writeUInt16LE(20, 4);
+          local.writeUInt16LE(0x0800, 6); // UTF-8 file names
+          local.writeUInt16LE(0, 8); // stored
+          local.writeUInt16LE(time, 10);
+          local.writeUInt16LE(day, 12);
+          local.writeUInt32LE(crc, 14);
+          local.writeUInt32LE(size, 18);
+          local.writeUInt32LE(size, 22);
+          local.writeUInt16LE(nameBuf.length, 26);
+          local.writeUInt16LE(0, 28);
 
-    offset += local.length + nameBuf.length + data.length;
-  }
+          controller.enqueue(new Uint8Array(local));
+          controller.enqueue(new Uint8Array(nameBuf));
 
-  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(centralSize, 12);
-  end.writeUInt32LE(offset, 16);
+          for await (const chunk of createReadStream(diskPath)) {
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            controller.enqueue(new Uint8Array(buf));
+          }
 
-  return Buffer.concat([...localParts, ...centralParts, end]);
+          const central = Buffer.alloc(46);
+          central.writeUInt32LE(0x02014b50, 0);
+          central.writeUInt16LE(20, 4);
+          central.writeUInt16LE(20, 6);
+          central.writeUInt16LE(0x0800, 8);
+          central.writeUInt16LE(0, 10);
+          central.writeUInt16LE(time, 12);
+          central.writeUInt16LE(day, 14);
+          central.writeUInt32LE(crc, 16);
+          central.writeUInt32LE(size, 20);
+          central.writeUInt32LE(size, 24);
+          central.writeUInt16LE(nameBuf.length, 28);
+          central.writeUInt32LE(offset, 42);
+          centralParts.push(central, nameBuf);
+
+          offset += local.length + nameBuf.length + size;
+        }
+
+        const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+        for (const part of centralParts) {
+          controller.enqueue(new Uint8Array(part));
+        }
+
+        const end = Buffer.alloc(22);
+        end.writeUInt32LE(0x06054b50, 0);
+        end.writeUInt16LE(entries.length, 8);
+        end.writeUInt16LE(entries.length, 10);
+        end.writeUInt32LE(centralSize, 12);
+        end.writeUInt32LE(offset, 16);
+        controller.enqueue(new Uint8Array(end));
+        controller.close();
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+  });
 }
 
 function uniqueName(name: string, used: Set<string>): string {
@@ -127,16 +160,19 @@ export async function GET(
     }
 
     const used = new Set<string>();
-    const entries: { name: string; data: Buffer }[] = [];
+    const entries: { name: string; diskPath: string }[] = [];
 
     for (const file of resource.resource_files) {
       let diskPath = "";
       try {
         diskPath = resolveStoredFilePath(file.storage_key);
-        entries.push({
-          name: uniqueName(file.file_name, used),
-          data: await readFile(diskPath),
-        });
+        const info = await stat(diskPath);
+        if (info.isFile()) {
+          entries.push({
+            name: uniqueName(file.file_name, used),
+            diskPath,
+          });
+        }
       } catch {
         console.error("Zip: missing file on disk", diskPath || file.storage_key);
       }
@@ -153,13 +189,14 @@ export async function GET(
       (resource.folders?.name || "resource")
         .replace(/[^a-zA-Z0-9._ -]/g, "_")
         .trim() || "resource";
-    const zip = buildZip(entries);
+    const stream = createStreamingZip(entries);
 
-    return new NextResponse(new Uint8Array(zip), {
+    return new NextResponse(stream, {
       headers: {
         "Content-Type": "application/zip",
-        "Content-Length": String(zip.length),
         "Content-Disposition": `attachment; filename="${zipName}.zip"; filename*=UTF-8''${encodeURIComponent(zipName)}.zip`,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch (error) {
