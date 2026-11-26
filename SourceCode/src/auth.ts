@@ -4,6 +4,23 @@ import { db } from "@/lib/db";
 
 const ALLOWED_EMAIL_DOMAINS = new Set(["student.nitandhra.ac.in"]);
 
+function parseAllowedEmail(
+  rawEmail?: string | null,
+): { email: string; rollNumber: string } | null {
+  const email = (rawEmail ?? "").trim().toLowerCase();
+  const parts = email.split("@");
+  if (parts.length !== 2) {
+    return null;
+  }
+
+  const [rollNumber, domain] = parts;
+  if (!rollNumber || !ALLOWED_EMAIL_DOMAINS.has(domain)) {
+    return null;
+  }
+
+  return { email, rollNumber };
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
     Google({
@@ -21,16 +38,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         return false;
       }
 
-      const email = (profile.email ?? "").trim().toLowerCase();
-      const parts = email.split("@");
-      if (parts.length !== 2) {
+      const parsed = parseAllowedEmail(profile.email);
+      if (!parsed) {
         return false;
       }
 
-      const [rollNumber, domain] = parts;
-      if (!rollNumber || !ALLOWED_EMAIL_DOMAINS.has(domain)) {
-        return false;
-      }
+      const { email, rollNumber } = parsed;
 
       try {
         await db.users.upsert({
@@ -51,20 +64,39 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         });
       } catch (error) {
         console.error("Database user sync error during sign-in:", error);
+        return false;
       }
 
       return true;
     },
     async session({ session, token }) {
-      if (session.user && token.sub) {
-        const dbUser = await db.users.findUnique({
-          where: { email: session.user.email },
-        });
-        if (dbUser) {
-          session.user.id = dbUser.user_id;
-        }
+      const invalidateSession = () => {
+        delete (session as { user?: unknown }).user;
+        return session;
+      };
+
+      if (!session.user || !token.sub) {
+        return invalidateSession();
       }
-      return session;
+
+      const parsed = parseAllowedEmail(session.user.email);
+      if (!parsed) {
+        return invalidateSession();
+      }
+
+      try {
+        const dbUser = await db.users.findUnique({
+          where: { email: parsed.email },
+        });
+        if (!dbUser) {
+          return invalidateSession();
+        }
+        session.user.id = dbUser.user_id;
+        return session;
+      } catch (error) {
+        console.error("Session user validation error:", error);
+        return invalidateSession();
+      }
     },
     async redirect({ baseUrl, url }) {
       if (url.startsWith("/") && !url.startsWith("//")) {
