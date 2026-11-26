@@ -62,15 +62,16 @@ model resource_tags {
 
 model resources {
   resource_id     String            @id @default(uuid()) @db.Uuid
-  folder_id       String            @db.Uuid
+  title           String?           @db.VarChar
+  folder_id       String?           @db.Uuid
   uploaded_by     String            @db.Uuid
   created_at      DateTime?         @default(now()) @db.Timestamp(6)
-  updated_at      DateTime?         @default(now()) @db.Timestamp(6)
+  updated_at      DateTime?         @default(now()) @updatedAt @db.Timestamp(6)
   external_links  external_links[]
   recently_viewed recently_viewed[]
   resource_files  resource_files[]
   resource_tags   resource_tags[]
-  folders         folders           @relation(fields: [folder_id], references: [folder_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_resources_folder")
+  folders         folders?          @relation(fields: [folder_id], references: [folder_id], onDelete: SetNull, onUpdate: NoAction, map: "fk_resources_folder")
   users           users             @relation(fields: [uploaded_by], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_resources_user")
   saved_resources saved_resources[]
 
@@ -97,7 +98,7 @@ model tags {
 
 model users {
   user_id         String            @id @default(uuid()) @db.Uuid
-  roll_number     String?           @unique @db.VarChar
+  roll_number     String?           @db.VarChar
   name            String            @db.VarChar
   email           String            @unique @db.VarChar
   oauth_provider  String?           @db.VarChar

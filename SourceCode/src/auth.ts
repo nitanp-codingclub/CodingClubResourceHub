@@ -12,12 +12,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   callbacks: {
     async signIn({ account, profile }) {
       if (account?.provider === "google") {
-        const email = profile?.email || "";
+        const email = (profile?.email || "").trim().toLowerCase();
         const isValidDomain = email.endsWith(".nitandhra.ac.in");
 
         if (!isValidDomain) return false;
 
-        const rollNumber = email.split("@")[0] || "";
+        const localPart = email.split("@")[0]?.trim() || "";
+        const rollNumber = localPart || null;
 
         try {
           await db.users.upsert({
@@ -45,9 +46,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return true;
     },
     async session({ session, token }) {
-      if (session.user && token.sub) {
+      if (session.user?.email && token.sub) {
         const dbUser = await db.users.findUnique({
-          where: { email: session.user.email },
+          where: { email: session.user.email.toLowerCase() },
         });
         if (dbUser) {
           session.user.id = dbUser.user_id;
@@ -65,8 +66,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (requestedUrl.origin === new URL(baseUrl).origin) {
           return requestedUrl.toString();
         }
-      } catch {
-      }
+      } catch {}
 
       return baseUrl;
     },

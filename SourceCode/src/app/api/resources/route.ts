@@ -84,29 +84,14 @@ export async function POST(request: Request) {
           );
 
           const resourceId = randomUUID();
-          const [resourceTitleColumn] = await tx.$queryRaw<
-            { has_title_column: boolean }[]
-          >`
-						SELECT EXISTS (
-							SELECT 1
-							FROM information_schema.columns
-							WHERE table_schema = current_schema()
-							  AND table_name = 'resources'
-							  AND column_name = 'title'
-						) AS has_title_column
-					`;
-
-          if (resourceTitleColumn.has_title_column) {
-            await tx.$executeRaw`
-							INSERT INTO resources (resource_id, title, folder_id, uploaded_by)
-							VALUES (${resourceId}::uuid, ${title.trim()}, ${folder.folder_id}::uuid, ${uploadedBy}::uuid)
-						`;
-          } else {
-            await tx.$executeRaw`
-							INSERT INTO resources (resource_id, folder_id, uploaded_by)
-							VALUES (${resourceId}::uuid, ${folder.folder_id}::uuid, ${uploadedBy}::uuid)
-						`;
-          }
+          await tx.resources.create({
+            data: {
+              resource_id: resourceId,
+              title: title.trim(),
+              folder_id: folder.folder_id,
+              uploaded_by: uploadedBy,
+            },
+          });
 
           if (savedFiles.length > 0) {
             await tx.resource_files.createMany({
@@ -220,8 +205,7 @@ export async function GET() {
     const formattedResources = resources.map((resource) => ({
       id: resource.resource_id,
 
-      // Use folders.name for title
-      title: resource.folders?.name || "Untitled resource",
+      title: resource.title || resource.folders?.name || "Untitled resource",
 
       author: resource.users.name,
       authorAvatar: resource.users.avatar_url,

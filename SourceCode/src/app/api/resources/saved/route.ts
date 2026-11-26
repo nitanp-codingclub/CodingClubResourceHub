@@ -39,7 +39,7 @@ export async function GET() {
 
     const formattedResources = savedRows.map(({ resources: resource }) => ({
       id: resource.resource_id,
-      title: resource.folders?.name || "Untitled resource",
+      title: resource.title || resource.folders?.name || "Untitled resource",
       author: resource.users.name,
       authorAvatar: resource.users.avatar_url,
       tags: resource.resource_tags.map((rt) => rt.tags.name),

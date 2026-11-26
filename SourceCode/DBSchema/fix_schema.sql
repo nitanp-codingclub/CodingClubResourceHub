@@ -1,4 +1,24 @@
--- Apply this migration to databases created from the original schema.sql.
+-- Apply this migration to align existing databases with schema.prisma and schema.sql.
+
+ALTER TABLE users
+    DROP CONSTRAINT IF EXISTS users_roll_number_key;
+
+DROP INDEX IF EXISTS users_roll_number_key;
+
+ALTER TABLE resources
+    ADD COLUMN IF NOT EXISTS title VARCHAR;
+
+ALTER TABLE resources
+    ALTER COLUMN title DROP NOT NULL;
+
+ALTER TABLE resources
+    ALTER COLUMN folder_id DROP NOT NULL;
+
+UPDATE resources AS r
+SET title = f.name
+FROM folders AS f
+WHERE r.folder_id = f.folder_id
+  AND (r.title IS NULL OR r.title = '');
 
 ALTER TABLE resources
     DROP CONSTRAINT IF EXISTS fk_resources_folder;

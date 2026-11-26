@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
-import { fetchResourceById } from "@/lib/api";
-import { fetchUploadedResources, recordRecentView } from "@/lib/queries";
+import { auth } from "@/auth";
+import { fetchResourceByIdFromDB, recordRecentView } from "@/lib/queries";
 import { ResourceDetailContent } from "./ResourceDetailContent";
 
 type ResourcePageProps = {
@@ -9,11 +9,10 @@ type ResourcePageProps = {
 
 export default async function ResourcePage({ params }: ResourcePageProps) {
   const { id } = await params;
-  const resource = await fetchResourceById(id);
+  const resource = await fetchResourceByIdFromDB(id);
 
   if (!resource) notFound();
 
-  const { auth } = await import("@/auth");
   const session = await auth();
   const userId = session?.user?.id;
 
@@ -21,22 +20,11 @@ export default async function ResourcePage({ params }: ResourcePageProps) {
     void recordRecentView(userId, id);
   }
 
-  let isOwner = false;
-  if (userId) {
-    if (resource.uploaderId && resource.uploaderId === userId) {
-      isOwner = true;
-    } else if (resource.uploader?.id && resource.uploader.id === userId) {
-      isOwner = true;
-    } else {
-      try {
-        const uploaded = await fetchUploadedResources();
-        isOwner = uploaded.some((r) => r.id === resource.id);
-      } catch (err) {
-        console.error("Failed to verify resource ownership:", err);
-      }
-    }
-  }
+  const isOwner = Boolean(
+    userId &&
+      ((resource.uploaderId && resource.uploaderId === userId) ||
+        (resource.uploader?.id && resource.uploader.id === userId)),
+  );
 
   return <ResourceDetailContent isOwner={isOwner} resource={resource} />;
 }
-

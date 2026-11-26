@@ -81,7 +81,7 @@ export async function GET(
 
     const formattedResource = {
       id: resource.resource_id,
-      title: resource.folders?.name || "Untitled resource",
+      title: resource.title || resource.folders?.name || "Untitled resource",
       uploader: {
         id: resource.uploaded_by ?? undefined,
         name: resource.users.name,
@@ -204,7 +204,15 @@ export async function PATCH(
 
       removedStorageKeys = await db.$transaction(
         async (tx: Prisma.TransactionClient) => {
-          // 1. Update title & folder
+          // 1. Update resource title, updated_at, and linked folder
+          await tx.resources.update({
+            where: { resource_id: id },
+            data: {
+              title,
+              updated_at: new Date(),
+            },
+          });
+
           if (existingResource.folder_id) {
             await tx.folders.update({
               where: { folder_id: existingResource.folder_id },

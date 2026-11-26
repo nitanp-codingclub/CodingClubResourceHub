@@ -11,10 +11,7 @@ export async function GET() {
     const userId = session?.user?.id;
 
     if (!userId) {
-      return NextResponse.json(
-        { error: "Not signed in." },
-        { status: 401 },
-      );
+      return NextResponse.json({ error: "Not signed in." }, { status: 401 });
     }
 
     const uploadedRows = await db.resources.findMany({
@@ -38,7 +35,7 @@ export async function GET() {
 
     const formattedResources = uploadedRows.map((resource) => ({
       id: resource.resource_id,
-      title: resource.folders?.name || "Untitled resource",
+      title: resource.title || resource.folders?.name || "Untitled resource",
       author: resource.users.name,
       authorAvatar: resource.users.avatar_url,
       tags: resource.resource_tags.map((rt) => rt.tags.name),

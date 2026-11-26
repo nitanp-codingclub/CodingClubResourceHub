@@ -6,7 +6,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 CREATE TABLE users (
     user_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    roll_number VARCHAR UNIQUE,
+    roll_number VARCHAR,
     name VARCHAR NOT NULL,
     email VARCHAR UNIQUE NOT NULL,
     oauth_provider VARCHAR,
@@ -29,7 +29,7 @@ CREATE TABLE tags (
 
 CREATE TABLE resources (
     resource_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    title VARCHAR NOT NULL,
+    title VARCHAR,
     folder_id UUID,
     uploaded_by UUID NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
