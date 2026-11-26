@@ -4,6 +4,8 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { FileValidationError, saveFileLocally, StoredFile } from "@/lib/storage";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
+import { normalizeSafeExternalUrl } from "@/lib/url";
+import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
 import { Prisma } from "@prisma/client";
 
 export async function GET(
@@ -191,14 +193,39 @@ export async function PATCH(
       }
     }
 
-    // Parse external links
-    const parsedLinks = rawLinks.map((item) => {
+    // Parse and validate external links
+    const parsedLinks: { url: string; title: string }[] = [];
+    for (const item of rawLinks) {
+      let rawUrl = item;
+      let linkTitle = item;
       try {
-        return JSON.parse(item);
+        const parsed = JSON.parse(item);
+        rawUrl = typeof parsed?.url === "string" ? parsed.url : "";
+        linkTitle = typeof parsed?.title === "string" && parsed.title.trim() ? parsed.title.trim() : rawUrl;
       } catch {
-        return { url: item, title: item };
+        // Plain string link
       }
-    });
+
+      const safeUrl = normalizeSafeExternalUrl(rawUrl);
+      if (!safeUrl) {
+        return NextResponse.json(
+          { error: "All external links must use a valid http:// or https:// URL." },
+          { status: 400 },
+        );
+      }
+
+      parsedLinks.push({ url: safeUrl, title: linkTitle || safeUrl });
+    }
+
+    const safeBrowsingCheck = await verifyExternalUrlsWithSafeBrowsing(
+      parsedLinks.map((l) => l.url),
+    );
+    if (!safeBrowsingCheck.ok) {
+      return NextResponse.json(
+        { error: safeBrowsingCheck.error },
+        { status: safeBrowsingCheck.status },
+      );
+    }
 
     await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // 1. Update title & folder

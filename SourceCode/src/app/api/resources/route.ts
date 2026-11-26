@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { Prisma } from "@prisma/client";
 import { getFriendlyFileType } from "@/lib/utils";
+import { normalizeSafeExternalUrl } from "@/lib/url";
+import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
 
 export async function POST(request: Request) {
 	try {
@@ -43,6 +45,29 @@ export async function POST(request: Request) {
 		const uniqueTagNames = Array.from(
 			new Set(rawTagNames.map((t) => t.trim().toLowerCase()))
 		).filter(Boolean);
+
+		const normalizedLinks: string[] = [];
+		for (const rawLink of links) {
+			if (typeof rawLink !== "string" || !rawLink.trim()) continue;
+			const safeUrl = normalizeSafeExternalUrl(rawLink);
+			if (!safeUrl) {
+				return NextResponse.json(
+					{
+						error: "All external links must use a valid http:// or https:// URL.",
+					},
+					{ status: 400 }
+				);
+			}
+			normalizedLinks.push(safeUrl);
+		}
+
+		const safeBrowsingCheck = await verifyExternalUrlsWithSafeBrowsing(normalizedLinks);
+		if (!safeBrowsingCheck.ok) {
+			return NextResponse.json(
+				{ error: safeBrowsingCheck.error },
+				{ status: safeBrowsingCheck.status }
+			);
+		}
 
 		const savedFiles: StoredFile[] = [];
 
@@ -117,11 +142,11 @@ export async function POST(request: Request) {
 				}
 
 
-				if (links.length > 0) {
+				if (normalizedLinks.length > 0) {
 					await tx.external_links.createMany({
-						data: links.map((link) => ({
+						data: normalizedLinks.map((link) => ({
 							resource_id: resourceId,
-							url: link.trim(),
+							url: link,
 						})),
 					});
 				}
