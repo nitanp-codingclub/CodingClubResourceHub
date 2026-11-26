@@ -1,10 +1,13 @@
+import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
-
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { saveFileLocally, StoredFile } from "@/lib/storage";
+import {
+  deleteLocalFiles,
+  type StoredFile,
+  saveFileLocally,
+} from "@/lib/storage";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
-import { Prisma } from "@prisma/client";
 
 export async function GET(
   _: Request,
@@ -175,17 +178,8 @@ export async function PATCH(
     }
 
     const uniqueTagNames = Array.from(
-      new Set(rawTagNames.map((t) => t.trim().toLowerCase()))
+      new Set(rawTagNames.map((t) => t.trim().toLowerCase())),
     ).filter(Boolean);
-
-    // Save newly uploaded files to local storage
-    const savedNewFiles: StoredFile[] = [];
-    for (const file of newFiles) {
-      if (file instanceof File && file.size > 0) {
-        const fileData = await saveFileLocally(file);
-        savedNewFiles.push(fileData);
-      }
-    }
 
     // Parse external links
     const parsedLinks = rawLinks.map((item) => {
@@ -196,76 +190,111 @@ export async function PATCH(
       }
     });
 
-    await db.$transaction(async (tx: Prisma.TransactionClient) => {
-      // 1. Update title & folder
-      if (existingResource.folder_id) {
-        await tx.folders.update({
-          where: { folder_id: existingResource.folder_id },
-          data: { name: title },
-        });
+    const savedNewFiles: StoredFile[] = [];
+    let removedStorageKeys: string[] = [];
+
+    try {
+      // Save newly uploaded files to local storage
+      for (const file of newFiles) {
+        if (file instanceof File && file.size > 0) {
+          const fileData = await saveFileLocally(file);
+          savedNewFiles.push(fileData);
+        }
       }
 
-      // 2. Sync Tags
-      await tx.resource_tags.deleteMany({
-        where: { resource_id: id },
-      });
+      removedStorageKeys = await db.$transaction(
+        async (tx: Prisma.TransactionClient) => {
+          // 1. Update title & folder
+          if (existingResource.folder_id) {
+            await tx.folders.update({
+              where: { folder_id: existingResource.folder_id },
+              data: { name: title },
+            });
+          }
 
-      const tagConnections = await Promise.all(
-        uniqueTagNames.map(async (tagName) => {
-          const tag = await tx.tags.upsert({
-            where: { name: tagName },
-            update: {},
-            create: { name: tagName },
+          // 2. Sync Tags
+          await tx.resource_tags.deleteMany({
+            where: { resource_id: id },
           });
-          return tag.tag_id;
-        })
-      );
 
-      if (tagConnections.length > 0) {
-        await tx.resource_tags.createMany({
-          data: tagConnections.map((tagId) => ({
-            resource_id: id,
-            tag_id: tagId,
-          })),
-        });
-      }
+          const tagConnections = await Promise.all(
+            uniqueTagNames.map(async (tagName) => {
+              const tag = await tx.tags.upsert({
+                where: { name: tagName },
+                update: {},
+                create: { name: tagName },
+              });
+              return tag.tag_id;
+            }),
+          );
 
-      // 3. Sync External Links
-      await tx.external_links.deleteMany({
-        where: { resource_id: id },
-      });
+          if (tagConnections.length > 0) {
+            await tx.resource_tags.createMany({
+              data: tagConnections.map((tagId) => ({
+                resource_id: id,
+                tag_id: tagId,
+              })),
+            });
+          }
 
-      if (parsedLinks.length > 0) {
-        await tx.external_links.createMany({
-          data: parsedLinks.map((link) => ({
-            resource_id: id,
-            url: link.url,
-            title: link.title || link.url,
-          })),
-        });
-      }
+          // 3. Sync External Links
+          await tx.external_links.deleteMany({
+            where: { resource_id: id },
+          });
 
-      // 4. Sync Files
-      await tx.resource_files.deleteMany({
-        where: {
-          resource_id: id,
-          file_id: { notIn: existingFileIds },
+          if (parsedLinks.length > 0) {
+            await tx.external_links.createMany({
+              data: parsedLinks.map((link) => ({
+                resource_id: id,
+                url: link.url,
+                title: link.title || link.url,
+              })),
+            });
+          }
+
+          // 4. Sync Files
+          const filesToRemove = await tx.resource_files.findMany({
+            where: {
+              resource_id: id,
+              file_id: { notIn: existingFileIds },
+            },
+            select: { file_id: true, storage_key: true },
+          });
+
+          if (filesToRemove.length > 0) {
+            await tx.resource_files.deleteMany({
+              where: {
+                resource_id: id,
+                file_id: { in: filesToRemove.map((file) => file.file_id) },
+              },
+            });
+          }
+
+          if (savedNewFiles.length > 0) {
+            await tx.resource_files.createMany({
+              data: savedNewFiles.map((file) => ({
+                resource_id: id,
+                file_name: file.fileName,
+                file_type:
+                  file.fileName.split(".").pop()?.toLowerCase() ||
+                  file.fileType,
+                file_size: file.fileSize,
+                storage_key: file.storageKey,
+              })),
+            });
+          }
+
+          return filesToRemove.map((file) => file.storage_key);
         },
-      });
+      );
+    } catch (txError) {
+      // Roll back newly written disk files if saving or the DB transaction fails.
+      await deleteLocalFiles(savedNewFiles.map((file) => file.storageKey));
+      throw txError;
+    }
 
-      if (savedNewFiles.length > 0) {
-        await tx.resource_files.createMany({
-          data: savedNewFiles.map((file) => ({
-            resource_id: id,
-            file_name: file.fileName,
-            file_type:
-              file.fileName.split(".").pop()?.toLowerCase() || file.fileType,
-            file_size: file.fileSize,
-            storage_key: file.storageKey,
-          })),
-        });
-      }
-    });
+    // Remove deleted files from disk only after the DB transaction commits.
+    await deleteLocalFiles(removedStorageKeys);
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -276,4 +305,3 @@ export async function PATCH(
     );
   }
 }
-
