@@ -1,6 +1,10 @@
 import { notFound } from "next/navigation";
-import { fetchResourceById } from "@/lib/api";
-import { fetchUploadedResources, recordRecentView } from "@/lib/queries";
+import { requireAuthenticatedSession } from "@/lib/authGuard";
+import {
+  fetchResourceByIdFromDB,
+  fetchUploadedResources,
+  recordRecentView,
+} from "@/lib/queries";
 import { ResourceDetailContent } from "./ResourceDetailContent";
 
 type ResourcePageProps = {
@@ -8,18 +12,15 @@ type ResourcePageProps = {
 };
 
 export default async function ResourcePage({ params }: ResourcePageProps) {
+  const session = await requireAuthenticatedSession();
+  const userId = session.user!.id!;
+
   const { id } = await params;
-  const resource = await fetchResourceById(id);
+  const resource = await fetchResourceByIdFromDB(id, userId);
 
   if (!resource) notFound();
 
-  const { auth } = await import("@/auth");
-  const session = await auth();
-  const userId = session?.user?.id;
-
-  if (userId) {
-    void recordRecentView(userId, id);
-  }
+  void recordRecentView(userId, id);
 
   let isOwner = false;
   if (userId) {
