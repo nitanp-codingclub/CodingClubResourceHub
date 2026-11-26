@@ -184,6 +184,13 @@ export async function GET() {
 		const session = await auth();
 		const currentUserId = session?.user?.id;
 
+		if (!currentUserId) {
+			return NextResponse.json(
+				{ error: "Unauthorized" },
+				{ status: 401 }
+			);
+		}
+
 		const resources = await db.resources.findMany({
 			include: {
 				folders: true,
