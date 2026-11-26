@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { saveFileLocally, StoredFile } from "@/lib/storage";
+import { FileValidationError, saveFileLocally, StoredFile } from "@/lib/storage";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
 import { Prisma } from "@prisma/client";
 
@@ -96,7 +96,7 @@ export async function GET(
           getFriendlyFileType(file.file_type || "", file.file_name),
         ),
         storageKey: file.storage_key,
-        url: file.storage_key,
+        url: `/api/files/${file.file_id}`,
       })),
       links: resource.external_links.map((link) => ({
         id: link.link_id,
@@ -269,6 +269,9 @@ export async function PATCH(
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof FileValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("Failed to update resource:", error);
     return NextResponse.json(
       { error: "Failed to update resource." },

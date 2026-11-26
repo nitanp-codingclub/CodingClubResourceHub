@@ -4,6 +4,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
+import { resolveStoredFilePath } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -119,20 +120,19 @@ export async function GET(
       return NextResponse.json({ error: "Resource not found" }, { status: 404 });
     }
 
-    const uploadDir = path.join(process.cwd(), "public", "uploads");
     const used = new Set<string>();
     const entries: { name: string; data: Buffer }[] = [];
 
     for (const file of resource.resource_files) {
-      // storage_key looks like "/uploads/<uuid>-<name>"; only ever read from the uploads dir.
-      const diskPath = path.join(uploadDir, path.basename(file.storage_key));
+      let diskPath = "";
       try {
+        diskPath = resolveStoredFilePath(file.storage_key);
         entries.push({
           name: uniqueName(file.file_name, used),
           data: await readFile(diskPath),
         });
       } catch {
-        console.error("Zip: missing file on disk", diskPath);
+        console.error("Zip: missing file on disk", diskPath || file.storage_key);
       }
     }
 

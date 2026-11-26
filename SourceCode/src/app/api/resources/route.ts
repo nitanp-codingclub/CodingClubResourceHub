@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { saveFileLocally, StoredFile } from "@/lib/storage";
+import { FileValidationError, saveFileLocally, StoredFile } from "@/lib/storage";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { Prisma } from "@prisma/client";
@@ -155,6 +155,17 @@ export async function POST(request: Request) {
 			}
 		);
 	} catch (error) {
+		if (error instanceof FileValidationError) {
+			return NextResponse.json(
+				{
+					error: error.message,
+				},
+				{
+					status: 400,
+				}
+			);
+		}
+
 		console.error("Resource upload error:", error);
 
 		return NextResponse.json(
