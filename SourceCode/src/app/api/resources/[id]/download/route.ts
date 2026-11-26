@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { resolveStoredFilePath } from "@/lib/storage";
+import { isValidUuid } from "@/lib/validation";
 
 export const runtime = "nodejs";
 
@@ -148,6 +149,9 @@ export async function GET(
   }
 
   const { id } = await params;
+  if (!isValidUuid(id)) {
+    return NextResponse.json({ error: "Invalid resource ID." }, { status: 400 });
+  }
 
   try {
     const resource = await db.resources.findUnique({

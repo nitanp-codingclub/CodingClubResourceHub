@@ -11,6 +11,14 @@ import {
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
 import { normalizeSafeExternalUrl } from "@/lib/url";
 import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
+import {
+  getFormFiles,
+  getFormString,
+  getFormStrings,
+  isValidUuid,
+  MAX_TITLE_LENGTH,
+  normalizeValidatedTags,
+} from "@/lib/validation";
 import { Prisma } from "@prisma/client";
 
 export async function GET(
@@ -30,6 +38,10 @@ export async function GET(
 
     if (!currentUserId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (!isValidUuid(id)) {
+      return NextResponse.json({ error: "Invalid resource ID." }, { status: 400 });
     }
 
     const resource = await db.resources.findUnique({
@@ -153,6 +165,10 @@ export async function PATCH(
       );
     }
 
+    if (!isValidUuid(id)) {
+      return NextResponse.json({ error: "Invalid resource ID." }, { status: 400 });
+    }
+
     const existingResource = await db.resources.findUnique({
       where: { resource_id: id },
     });
@@ -172,22 +188,29 @@ export async function PATCH(
     }
 
     const formData = await request.formData();
-    const title = (formData.get("title") as string)?.trim();
-    const rawTagNames = formData.getAll("tags") as string[];
-    const rawLinks = formData.getAll("links") as string[];
-    const existingFileIds = formData.getAll("existingFileIds") as string[];
-    const newFiles = formData.getAll("newFiles") as File[];
+    const title = getFormString(formData, "title");
+    const rawTagNames = getFormStrings(formData, "tags");
+    const rawLinks = getFormStrings(formData, "links");
+    const existingFileIds = getFormStrings(formData, "existingFileIds");
+    const newFiles = getFormFiles(formData, "newFiles");
 
-    if (!title) {
+    if (!title || title.length > MAX_TITLE_LENGTH) {
       return NextResponse.json(
-        { error: "Title is required." },
+        {
+          error: `Title is required and must be at most ${MAX_TITLE_LENGTH} characters.`,
+        },
         { status: 400 },
       );
     }
 
-    const uniqueTagNames = Array.from(
-      new Set(rawTagNames.map((t) => t.trim().toLowerCase()))
-    ).filter(Boolean);
+    if (!existingFileIds.every(isValidUuid)) {
+      return NextResponse.json(
+        { error: "One or more existing file IDs are invalid." },
+        { status: 400 },
+      );
+    }
+
+    const uniqueTagNames = normalizeValidatedTags(rawTagNames);
 
     validateUploadBatch(newFiles, existingFileIds.length);
 

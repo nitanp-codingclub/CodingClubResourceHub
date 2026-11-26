@@ -12,6 +12,13 @@ import { Prisma } from "@prisma/client";
 import { getFriendlyFileType } from "@/lib/utils";
 import { normalizeSafeExternalUrl } from "@/lib/url";
 import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
+import {
+	getFormFiles,
+	getFormString,
+	getFormStrings,
+	MAX_TITLE_LENGTH,
+	normalizeValidatedTags,
+} from "@/lib/validation";
 
 export async function POST(request: Request) {
 	try {
@@ -30,16 +37,15 @@ export async function POST(request: Request) {
 		}
 
 		const formData = await request.formData();
-		const title = formData.get("title") as string;
-		const rawTagNames = formData.getAll("tags") as string[];
-		const links = formData.getAll("links") as string[];
-		const files = formData.getAll("files") as File[];
+		const title = getFormString(formData, "title");
+		const rawTagNames = getFormStrings(formData, "tags");
+		const links = getFormStrings(formData, "links");
+		const files = getFormFiles(formData, "files");
 
-		if (!title || !uploadedBy || (files.length === 0 && links.length === 0)) {
+		if (!title || title.length > MAX_TITLE_LENGTH) {
 			return NextResponse.json(
 				{
-					error:
-						"Title, uploader ID, and at least one file or link are required.",
+					error: `Title is required and must be at most ${MAX_TITLE_LENGTH} characters.`,
 				},
 				{
 					status: 400,
@@ -47,13 +53,11 @@ export async function POST(request: Request) {
 			);
 		}
 
-		const uniqueTagNames = Array.from(
-			new Set(rawTagNames.map((t) => t.trim().toLowerCase()))
-		).filter(Boolean);
+		const uniqueTagNames = normalizeValidatedTags(rawTagNames);
 
 		const normalizedLinks: string[] = [];
 		for (const rawLink of links) {
-			if (typeof rawLink !== "string" || !rawLink.trim()) continue;
+			if (!rawLink.trim()) continue;
 			const safeUrl = normalizeSafeExternalUrl(rawLink);
 			if (!safeUrl) {
 				return NextResponse.json(
@@ -64,6 +68,17 @@ export async function POST(request: Request) {
 				);
 			}
 			normalizedLinks.push(safeUrl);
+		}
+
+		if (files.length === 0 && normalizedLinks.length === 0) {
+			return NextResponse.json(
+				{
+					error: "At least one non-empty file or valid link is required.",
+				},
+				{
+					status: 400,
+				}
+			);
 		}
 
 		const safeBrowsingCheck = await verifyExternalUrlsWithSafeBrowsing(normalizedLinks);

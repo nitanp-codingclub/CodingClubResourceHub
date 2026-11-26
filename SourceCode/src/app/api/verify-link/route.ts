@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
+import { verifyLinkBodySchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
-    const rawUrl = body?.url?.trim();
+    const parsedBody = verifyLinkBodySchema.safeParse(body);
 
-    if (!rawUrl) {
+    if (!parsedBody.success) {
       return NextResponse.json(
         { verified: false, safe: false, error: "Please enter a URL to verify." },
         { status: 400 },
       );
     }
+
+    const rawUrl = parsedBody.data.url;
 
     let parsedUrl: URL;
     try {
