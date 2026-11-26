@@ -43,8 +43,14 @@ async function computeFileCrcAndSize(
 }
 
 function dosDateTime(date: Date) {
-  const time = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
-  const day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+  const time =
+    (date.getHours() << 11) |
+    (date.getMinutes() << 5) |
+    (date.getSeconds() >> 1);
+  const day =
+    ((date.getFullYear() - 1980) << 9) |
+    ((date.getMonth() + 1) << 5) |
+    date.getDate();
   return { time, day };
 }
 
@@ -160,7 +166,10 @@ export async function GET(
     });
 
     if (!resource) {
-      return NextResponse.json({ error: "Resource not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Resource not found" },
+        { status: 404 },
+      );
     }
 
     const used = new Set<string>();
@@ -190,7 +199,7 @@ export async function GET(
     }
 
     const zipName =
-      (resource.folders?.name || "resource")
+      (resource.title || resource.folders?.name || "resource")
         .replace(/[^a-zA-Z0-9._ -]/g, "_")
         .trim() || "resource";
     const stream = createStreamingZip(entries);
@@ -205,6 +214,9 @@ export async function GET(
     });
   } catch (error) {
     console.error("Zip download error:", error);
-    return NextResponse.json({ error: "Failed to build zip." }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to build zip." },
+      { status: 500 },
+    );
   }
 }

@@ -22,22 +22,11 @@ export default async function ResourcePage({ params }: ResourcePageProps) {
 
   void recordRecentView(userId, id);
 
-  let isOwner = false;
-  if (userId) {
-    if (resource.uploaderId && resource.uploaderId === userId) {
-      isOwner = true;
-    } else if (resource.uploader?.id && resource.uploader.id === userId) {
-      isOwner = true;
-    } else {
-      try {
-        const uploaded = await fetchUploadedResources();
-        isOwner = uploaded.some((r) => r.id === resource.id);
-      } catch (err) {
-        console.error("Failed to verify resource ownership:", err);
-      }
-    }
-  }
+  const isOwner = Boolean(
+    userId &&
+    ((resource.uploaderId && resource.uploaderId === userId) ||
+      (resource.uploader?.id && resource.uploader.id === userId)),
+  );
 
   return <ResourceDetailContent isOwner={isOwner} resource={resource} />;
 }
-

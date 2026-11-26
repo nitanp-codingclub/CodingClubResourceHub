@@ -1,6 +1,6 @@
-import { writeFile, mkdir } from "node:fs/promises";
-import path from "node:path";
 import crypto from "node:crypto";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
 
 export class FileValidationError extends Error {
 	constructor(message: string) {
@@ -229,13 +229,33 @@ export async function saveFileLocally(file: File): Promise<StoredFile>
 
 	const storedFileName = `${crypto.randomUUID()}-${sanitizedOriginalName}`;
 	const filePath = resolveStoredFilePath(storedFileName);
-
-	await writeFile(filePath, buffer);
-
 	return {
     	fileName: file.name,
     	fileType: file.type || "application/octet-stream",
     	fileSize: BigInt(file.size),
     	storageKey: storedFileName,
  	};
+}
+
+/** Delete locally stored upload files by storageKey, ignoring missing files. */
+export async function deleteLocalFiles(storageKeys: string[]): Promise<void> {
+  if (storageKeys.length === 0) return;
+
+  const uniqueKeys = new Set(storageKeys);
+
+  await Promise.all(
+    Array.from(uniqueKeys).map(async (storageKey) => {
+      if (!storageKey || typeof storageKey !== "string") return;
+
+      try {
+        const filePath = resolveStoredFilePath(storageKey);
+        await unlink(filePath);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+          return;
+        }
+        console.error("Failed to delete local file:", storageKey, error);
+      }
+    }),
+  );
 }

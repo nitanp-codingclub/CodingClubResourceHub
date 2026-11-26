@@ -15,6 +15,7 @@ import type { ResourceDetail, ResourceSummary } from "@/types/resource";
 
 type DbResourceRow = {
   resource_id: string;
+  title?: string | null;
   created_at: Date | null;
   folders: { name: string } | null;
   users: { name: string; avatar_url: string | null };
@@ -30,7 +31,7 @@ function formatResource(
 ): ResourceSummary {
   return {
     id: resource.resource_id,
-    title: resource.folders?.name || "Untitled resource",
+    title: resource.title || resource.folders?.name || "Untitled resource",
     author: resource.users.name,
     fileTypes: resource.resource_files.map((f) =>
       getFriendlyFileType(f.file_type ?? "", f.file_name),
@@ -95,16 +96,24 @@ export async function fetchSavedResourcesFromDB(): Promise<ResourceSummary[]> {
     },
   });
 
-  return rows.map(({ resources: r }) => formatResource({
-    resource_id: r.resource_id,
-    created_at: r.created_at,
-    folders: r.folders,
-    users: r.users,
-    resource_files: r.resource_files,
-    external_links: r.external_links,
-    resource_tags: r.resource_tags,
-    saved_resources: [{ user_id: currentUserId, resource_id: r.resource_id }],
-  }, currentUserId));
+  return rows.map(({ resources: r }) =>
+    formatResource(
+      {
+        resource_id: r.resource_id,
+        title: r.title,
+        created_at: r.created_at,
+        folders: r.folders,
+        users: r.users,
+        resource_files: r.resource_files,
+        external_links: r.external_links,
+        resource_tags: r.resource_tags,
+        saved_resources: [
+          { user_id: currentUserId, resource_id: r.resource_id },
+        ],
+      },
+      currentUserId,
+    ),
+  );
 }
 
 export async function fetchRecentlyViewedResourcesFromDB(): Promise<
@@ -132,19 +141,28 @@ export async function fetchRecentlyViewedResourcesFromDB(): Promise<
     },
   });
 
-  return rows.map(({ resources: r }) => formatResource({
-    resource_id: r.resource_id,
-    created_at: r.created_at,
-    folders: r.folders,
-    users: r.users,
-    resource_files: r.resource_files,
-    external_links: r.external_links,
-    resource_tags: r.resource_tags,
-    saved_resources: r.saved_resources,
-  }, currentUserId));
+  return rows.map(({ resources: r }) =>
+    formatResource(
+      {
+        resource_id: r.resource_id,
+        title: r.title,
+        created_at: r.created_at,
+        folders: r.folders,
+        users: r.users,
+        resource_files: r.resource_files,
+        external_links: r.external_links,
+        resource_tags: r.resource_tags,
+        saved_resources: r.saved_resources,
+      },
+      currentUserId,
+    ),
+  );
 }
 
-export async function recordRecentView(userId: string, resourceId: string): Promise<void> {
+export async function recordRecentView(
+  userId: string,
+  resourceId: string,
+): Promise<void> {
   try {
     await db.recently_viewed.upsert({
       where: {
@@ -167,9 +185,7 @@ export async function recordRecentView(userId: string, resourceId: string): Prom
   }
 }
 
-export async function fetchUploadedResources(): Promise<
-  ResourceSummary[]
-> {
+export async function fetchUploadedResources(): Promise<ResourceSummary[]> {
   const session = await auth();
   const currentUserId = session?.user?.id;
 
@@ -188,16 +204,22 @@ export async function fetchUploadedResources(): Promise<
     },
   });
 
-  return rows.map((r) => formatResource({
-    resource_id: r.resource_id,
-    created_at: r.created_at,
-    folders: r.folders,
-    users: r.users,
-    resource_files: r.resource_files,
-    external_links: r.external_links,
-    resource_tags: r.resource_tags,
-    saved_resources: r.saved_resources,
-  }, currentUserId));
+  return rows.map((r) =>
+    formatResource(
+      {
+        resource_id: r.resource_id,
+        title: r.title,
+        created_at: r.created_at,
+        folders: r.folders,
+        users: r.users,
+        resource_files: r.resource_files,
+        external_links: r.external_links,
+        resource_tags: r.resource_tags,
+        saved_resources: r.saved_resources,
+      },
+      currentUserId,
+    ),
+  );
 }
 
 const UUID_REGEX =
@@ -210,6 +232,8 @@ export async function fetchResourceByIdFromDB(
   if (!UUID_REGEX.test(id)) {
     return null;
   }
+
+  const resolvedUserId = currentUserId ?? (await auth())?.user?.id;
 
   const resource = await db.resources.findUnique({
     where: { resource_id: id },
@@ -228,12 +252,12 @@ export async function fetchResourceByIdFromDB(
           tags: true,
         },
       },
-      saved_resources: currentUserId
+      saved_resources: resolvedUserId
         ? {
-            where: {
-              user_id: currentUserId,
-            },
-          }
+          where: {
+            user_id: resolvedUserId,
+          },
+        }
         : false,
     },
   });
@@ -244,7 +268,7 @@ export async function fetchResourceByIdFromDB(
 
   return {
     id: resource.resource_id,
-    title: resource.folders?.name || "Untitled resource",
+    title: resource.title || resource.folders?.name || "Untitled resource",
     uploader: {
       id: resource.uploaded_by ?? undefined,
       name: resource.users.name,
