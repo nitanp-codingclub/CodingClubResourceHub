@@ -2,6 +2,8 @@ import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { db } from "@/lib/db";
 
+const ALLOWED_EMAIL_DOMAINS = new Set(["student.nitandhra.ac.in"]);
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
     Google({
@@ -11,37 +13,46 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ],
   callbacks: {
     async signIn({ account, profile }) {
-      if (account?.provider === "google") {
-        const email = profile?.email || "";
-        const isValidDomain = email.endsWith(".nitandhra.ac.in");
-
-        if (!isValidDomain) return false;
-
-        const rollNumber = email.split("@")[0] || "";
-
-        try {
-          await db.users.upsert({
-            where: { email },
-            update: {
-              name: profile?.name || "",
-              avatar_url: profile?.picture || "",
-              oauth_provider: "google",
-              roll_number: rollNumber,
-            },
-            create: {
-              email,
-              name: profile?.name || "",
-              avatar_url: profile?.picture || "",
-              oauth_provider: "google",
-              roll_number: rollNumber,
-            },
-          });
-        } catch (error) {
-          console.error("Database user sync error during sign-in:", error);
-        }
-
-        return true;
+      if (account?.provider !== "google") {
+        return false;
       }
+
+      if (profile?.email_verified !== true) {
+        return false;
+      }
+
+      const email = (profile.email ?? "").trim().toLowerCase();
+      const parts = email.split("@");
+      if (parts.length !== 2) {
+        return false;
+      }
+
+      const [rollNumber, domain] = parts;
+      if (!rollNumber || !ALLOWED_EMAIL_DOMAINS.has(domain)) {
+        return false;
+      }
+
+      try {
+        await db.users.upsert({
+          where: { email },
+          update: {
+            name: profile?.name || "",
+            avatar_url: profile?.picture || "",
+            oauth_provider: "google",
+            roll_number: rollNumber,
+          },
+          create: {
+            email,
+            name: profile?.name || "",
+            avatar_url: profile?.picture || "",
+            oauth_provider: "google",
+            roll_number: rollNumber,
+          },
+        });
+      } catch (error) {
+        console.error("Database user sync error during sign-in:", error);
+      }
+
       return true;
     },
     async session({ session, token }) {
