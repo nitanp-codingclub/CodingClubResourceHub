@@ -3,299 +3,304 @@ import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import {
-	deleteLocalFiles,
-	FileValidationError,
-	saveFileLocally,
-	type StoredFile,
-	validateUploadBatch,
+  deleteLocalFiles,
+  FileValidationError,
+  type StoredFile,
+  saveFileLocally,
+  validateUploadBatch,
 } from "@/lib/storage";
-import { getFriendlyFileType } from "@/lib/utils";
 import { normalizeSafeExternalUrl } from "@/lib/url";
 import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
+import { getFriendlyFileType } from "@/lib/utils";
 import {
-	getFormFiles,
-	getFormString,
-	getFormStrings,
-	MAX_TITLE_LENGTH,
-	normalizeValidatedTags,
+  getFormFiles,
+  getFormString,
+  getFormStrings,
+  MAX_TITLE_LENGTH,
+  normalizeValidatedTags,
 } from "@/lib/validation";
 
 export async function POST(request: Request) {
-	try {
-		const session = await auth();
-		const uploadedBy = session?.user?.id;
+  try {
+    const session = await auth();
+    const uploadedBy = session?.user?.id;
 
-		if (!uploadedBy) {
-			return NextResponse.json(
-				{
-					error: "Unauthorised. Please sign in to upload resources.",
-				},
-				{
-					status: 401,
-				},
-			);
-		}
+    if (!uploadedBy) {
+      return NextResponse.json(
+        {
+          error: "Unauthorised. Please sign in to upload resources.",
+        },
+        {
+          status: 401,
+        },
+      );
+    }
 
-		const formData = await request.formData();
-		const title = getFormString(formData, "title");
-		const rawTagNames = getFormStrings(formData, "tags");
-		const links = getFormStrings(formData, "links");
-		const files = getFormFiles(formData, "files");
+    const rate = checkRateLimit(`upload:${uploadedBy}`, 10, 60_000);
+    if (!rate.allowed) {
+      return rateLimitResponse(rate.retryAfterSeconds);
+    }
 
-		if (!title || title.length > MAX_TITLE_LENGTH) {
-			return NextResponse.json(
-				{
-					error: `Title is required and must be at most ${MAX_TITLE_LENGTH} characters.`,
-				},
-				{
-					status: 400,
-				}
-			);
-		}
+    const formData = await request.formData();
+    const title = getFormString(formData, "title");
+    const rawTagNames = getFormStrings(formData, "tags");
+    const links = getFormStrings(formData, "links");
+    const files = getFormFiles(formData, "files");
 
-		const uniqueTagNames = normalizeValidatedTags(rawTagNames);
+    if (!title || title.length > MAX_TITLE_LENGTH) {
+      return NextResponse.json(
+        {
+          error: `Title is required and must be at most ${MAX_TITLE_LENGTH} characters.`,
+        },
+        {
+          status: 400,
+        },
+      );
+    }
 
-		const normalizedLinks: string[] = [];
-		for (const rawLink of links) {
-			if (!rawLink.trim()) continue;
-			const safeUrl = normalizeSafeExternalUrl(rawLink);
-			if (!safeUrl) {
-				return NextResponse.json(
-					{
-						error: "All external links must use a valid http:// or https:// URL.",
-					},
-					{ status: 400 }
-				);
-			}
-			normalizedLinks.push(safeUrl);
-		}
+    const uniqueTagNames = normalizeValidatedTags(rawTagNames);
 
-		if (files.length === 0 && normalizedLinks.length === 0) {
-			return NextResponse.json(
-				{
-					error: "At least one non-empty file or valid link is required.",
-				},
-				{
-					status: 400,
-				}
-			);
-		}
+    const normalizedLinks: string[] = [];
+    for (const rawLink of links) {
+      if (!rawLink.trim()) continue;
+      const safeUrl = normalizeSafeExternalUrl(rawLink);
+      if (!safeUrl) {
+        return NextResponse.json(
+          {
+            error:
+              "All external links must use a valid http:// or https:// URL.",
+          },
+          { status: 400 },
+        );
+      }
+      normalizedLinks.push(safeUrl);
+    }
 
-		const safeBrowsingCheck = await verifyExternalUrlsWithSafeBrowsing(normalizedLinks);
-		if (!safeBrowsingCheck.ok) {
-			return NextResponse.json(
-				{ error: safeBrowsingCheck.error },
-				{ status: safeBrowsingCheck.status }
-			);
-		}
+    if (files.length === 0 && normalizedLinks.length === 0) {
+      return NextResponse.json(
+        {
+          error: "At least one non-empty file or valid link is required.",
+        },
+        {
+          status: 400,
+        },
+      );
+    }
 
-		validateUploadBatch(files);
+    const safeBrowsingCheck =
+      await verifyExternalUrlsWithSafeBrowsing(normalizedLinks);
+    if (!safeBrowsingCheck.ok) {
+      return NextResponse.json(
+        { error: safeBrowsingCheck.error },
+        { status: safeBrowsingCheck.status },
+      );
+    }
 
-		const savedFiles: StoredFile[] = [];
-		let newResource: { resource_id: string };
+    validateUploadBatch(files);
 
-		try {
-			for (const file of files) {
-				if (file instanceof File && file.size > 0) {
-					const fileData = await saveFileLocally(file);
-					savedFiles.push(fileData);
-				}
-			}
+    const savedFiles: StoredFile[] = [];
+    let newResource: { resource_id: string };
 
-			newResource = await db.$transaction(
-				async (tx: Prisma.TransactionClient) => {
-					const folder = await tx.folders.create({
-						data: {
-							name: title.trim(),
-						},
-					});
+    try {
+      for (const file of files) {
+        if (file instanceof File && file.size > 0) {
+          const fileData = await saveFileLocally(file);
+          savedFiles.push(fileData);
+        }
+      }
 
-					const tagConnections = await Promise.all(
-						uniqueTagNames.map(async (tagName) => {
-							const tag = await tx.tags.upsert({
-								where: {
-									name: tagName,
-								},
-								update: {},
-								create: {
-									name: tagName,
-								},
-							});
+      newResource = await db.$transaction(
+        async (tx: Prisma.TransactionClient) => {
+          const folder = await tx.folders.create({
+            data: {
+              name: title.trim(),
+            },
+          });
 
-							return tag.tag_id;
-						}),
-					);
+          const tagConnections = await Promise.all(
+            uniqueTagNames.map(async (tagName) => {
+              const tag = await tx.tags.upsert({
+                where: {
+                  name: tagName,
+                },
+                update: {},
+                create: {
+                  name: tagName,
+                },
+              });
 
-					const resourceId = randomUUID();
-					await tx.resources.create({
-						data: {
-							resource_id: resourceId,
-							title: title.trim(),
-							folder_id: folder.folder_id,
-							uploaded_by: uploadedBy,
-						},
-					});
+              return tag.tag_id;
+            }),
+          );
 
-					if (savedFiles.length > 0) {
-						await tx.resource_files.createMany({
-							data: savedFiles.map((file) => ({
-								resource_id: resourceId,
-								file_name: file.fileName,
-								file_type:
-									file.fileName.split(".").pop()?.toLowerCase() ||
-									file.fileType,
-								file_size: file.fileSize,
-								storage_key: file.storageKey,
-							})),
-						});
-					}
+          const resourceId = randomUUID();
+          await tx.resources.create({
+            data: {
+              resource_id: resourceId,
+              title: title.trim(),
+              folder_id: folder.folder_id,
+              uploaded_by: uploadedBy,
+            },
+          });
 
-					if (tagConnections.length > 0) {
-						await tx.resource_tags.createMany({
-							data: tagConnections.map((tagId) => ({
-								resource_id: resourceId,
-								tag_id: tagId,
-							})),
-						});
-					}
+          if (savedFiles.length > 0) {
+            await tx.resource_files.createMany({
+              data: savedFiles.map((file) => ({
+                resource_id: resourceId,
+                file_name: file.fileName,
+                file_type:
+                  file.fileName.split(".").pop()?.toLowerCase() ||
+                  file.fileType,
+                file_size: file.fileSize,
+                storage_key: file.storageKey,
+              })),
+            });
+          }
 
-					if (normalizedLinks.length > 0) {
-						await tx.external_links.createMany({
-							data: normalizedLinks.map((link) => ({
-								resource_id: resourceId,
-								url: link,
-							})),
-						});
-					}
+          if (tagConnections.length > 0) {
+            await tx.resource_tags.createMany({
+              data: tagConnections.map((tagId) => ({
+                resource_id: resourceId,
+                tag_id: tagId,
+              })),
+            });
+          }
 
-					return { resource_id: resourceId };
-				},
-			);
-		} catch (error) {
-			await deleteLocalFiles(savedFiles.map((file) => file.storageKey));
-			throw error;
-		}
+          if (normalizedLinks.length > 0) {
+            await tx.external_links.createMany({
+              data: normalizedLinks.map((link) => ({
+                resource_id: resourceId,
+                url: link,
+              })),
+            });
+          }
 
-		const serializedResource = JSON.parse(
-			JSON.stringify(newResource, (_, v) =>
-				typeof v === "bigint" ? v.toString() : v,
-			),
-		);
+          return { resource_id: resourceId };
+        },
+      );
+    } catch (error) {
+      await deleteLocalFiles(savedFiles.map((file) => file.storageKey));
+      throw error;
+    }
 
-		return NextResponse.json(
-			{
-				success: true,
-				data: serializedResource,
-			},
-			{
-				status: 201,
-			},
-		);
-	} catch (error) {
-		if (error instanceof FileValidationError) {
-			return NextResponse.json(
-				{
-					error: error.message,
-				},
-				{
-					status: 400,
-				},
-			);
-		}
+    const serializedResource = JSON.parse(
+      JSON.stringify(newResource, (_, v) =>
+        typeof v === "bigint" ? v.toString() : v,
+      ),
+    );
 
-		console.error("Resource upload error:", error);
+    return NextResponse.json(
+      {
+        success: true,
+        data: serializedResource,
+      },
+      {
+        status: 201,
+      },
+    );
+  } catch (error) {
+    if (error instanceof FileValidationError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+        },
+        {
+          status: 400,
+        },
+      );
+    }
 
-		return NextResponse.json(
-			{
-				error: "Failed to process resource creation.",
-			},
-			{
-				status: 500,
-			},
-		);
-	}
+    console.error("Resource upload error:", error);
+
+    return NextResponse.json(
+      {
+        error: "Failed to process resource creation.",
+      },
+      {
+        status: 500,
+      },
+    );
+  }
 }
 
 export async function GET() {
-			try {
-				const session = await auth();
-				const currentUserId = session?.user?.id;
+  try {
+    const session = await auth();
+    const currentUserId = session?.user?.id;
 
-				if (!currentUserId) {
-					return NextResponse.json(
-						{ error: "Unauthorized" },
-						{ status: 401 }
-					);
-				}
+    if (!currentUserId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-				const resources = await db.resources.findMany({
-					include: {
-						folders: true,
+    const resources = await db.resources.findMany({
+      include: {
+        folders: true,
 
-						users: {
-							select: {
-								name: true,
-								avatar_url: true,
-							},
-						},
+        users: {
+          select: {
+            name: true,
+            avatar_url: true,
+          },
+        },
 
-						resource_files: true,
-						external_links: true,
+        resource_files: true,
+        external_links: true,
 
-						resource_tags: {
-							include: {
-								tags: true,
-							},
-						},
+        resource_tags: {
+          include: {
+            tags: true,
+          },
+        },
 
-						saved_resources: currentUserId
-							? {
-								where: {
-									user_id: currentUserId,
-								},
-							}
-							: false,
-					},
+        saved_resources: currentUserId
+          ? {
+              where: {
+                user_id: currentUserId,
+              },
+            }
+          : false,
+      },
 
-					orderBy: {
-						created_at: "desc",
-					},
-				});
+      orderBy: {
+        created_at: "desc",
+      },
+    });
 
-				const formattedResources = resources.map((resource) => ({
-					id: resource.resource_id,
+    const formattedResources = resources.map((resource) => ({
+      id: resource.resource_id,
 
-					title: resource.title || resource.folders?.name || "Untitled resource",
+      title: resource.title || resource.folders?.name || "Untitled resource",
 
-					author: resource.users.name,
-					authorAvatar: resource.users.avatar_url,
+      author: resource.users.name,
+      authorAvatar: resource.users.avatar_url,
 
-					tags: resource.resource_tags.map((rt) => rt.tags.name),
+      tags: resource.resource_tags.map((rt) => rt.tags.name),
 
-					fileTypes: resource.resource_files.map((file) =>
-						getFriendlyFileType(file.file_type || "", file.file_name),
-					),
+      fileTypes: resource.resource_files.map((file) =>
+        getFriendlyFileType(file.file_type || "", file.file_name),
+      ),
 
-					filesCount: resource.resource_files.length,
-					linksCount: resource.external_links.length,
+      filesCount: resource.resource_files.length,
+      linksCount: resource.external_links.length,
 
-					savedByCurrentUser: Boolean(resource.saved_resources?.length),
+      savedByCurrentUser: Boolean(resource.saved_resources?.length),
 
-					createdAt: resource.created_at,
-				}));
+      createdAt: resource.created_at,
+    }));
 
-				return NextResponse.json(formattedResources);
-			} catch (error) {
-				console.error("Failed to fetch resources:", error);
+    return NextResponse.json(formattedResources);
+  } catch (error) {
+    console.error("Failed to fetch resources:", error);
 
-				return NextResponse.json(
-					{
-						error: "Failed to fetch resources.",
-					},
-					{
-						status: 500,
-					},
-				);
-			}
-		}
+    return NextResponse.json(
+      {
+        error: "Failed to fetch resources.",
+      },
+      {
+        status: 500,
+      },
+    );
+  }
+}

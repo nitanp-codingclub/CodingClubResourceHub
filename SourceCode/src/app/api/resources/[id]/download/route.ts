@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { resolveStoredFilePath } from "@/lib/storage";
 import { isValidUuid } from "@/lib/validation";
 
@@ -108,7 +109,10 @@ function createStreamingZip(
           offset += local.length + nameBuf.length + size;
         }
 
-        const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+        const centralSize = centralParts.reduce(
+          (sum, part) => sum + part.length,
+          0,
+        );
         for (const part of centralParts) {
           controller.enqueue(new Uint8Array(part));
         }
@@ -154,9 +158,17 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const rate = checkRateLimit(`download:${session.user.id}`, 20, 60_000);
+  if (!rate.allowed) {
+    return rateLimitResponse(rate.retryAfterSeconds);
+  }
+
   const { id } = await params;
   if (!isValidUuid(id)) {
-    return NextResponse.json({ error: "Invalid resource ID." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid resource ID." },
+      { status: 400 },
+    );
   }
 
   try {
@@ -187,7 +199,10 @@ export async function GET(
           });
         }
       } catch {
-        console.error("Zip: missing file on disk", diskPath || file.storage_key);
+        console.error(
+          "Zip: missing file on disk",
+          diskPath || file.storage_key,
+        );
       }
     }
 

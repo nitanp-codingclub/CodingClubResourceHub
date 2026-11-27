@@ -1,6 +1,7 @@
 "use client";
 
-import { Download, Edit3, Folder, Info, X } from "lucide-react";
+import { Download, Edit3, Folder, Info, Trash2, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
@@ -9,7 +10,7 @@ import { Breadcrumb } from "@/components/resources/Breadcrumb";
 import { EditResourceModal } from "@/components/resources/EditResourceModal";
 import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
 import { StarIcon } from "@/components/ui/Icons";
-import { updateResource } from "@/lib/api";
+import { deleteResource, updateResource } from "@/lib/api";
 import { useSavedResources } from "@/lib/saved-resources";
 import { formatRelativeDate, formatViewCount, getInitials } from "@/lib/utils";
 import type { ResourceDetail } from "@/types/resource";
@@ -23,6 +24,7 @@ export function ResourceDetailContent({
   resource: ResourceDetail;
   isOwner?: boolean;
 }) {
+  const router = useRouter();
   const [title, setTitle] = useState(resource.title);
   const [tags, setTags] = useState(resource.tags ?? []);
   const [files, setFiles] = useState(resource.files ?? []);
@@ -30,6 +32,7 @@ export function ResourceDetailContent({
   const { isSaved: isResourceSaved, toggleSaved } = useSavedResources();
   const isSaved = isResourceSaved(resource.id, resource.savedByCurrentUser);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
@@ -55,6 +58,27 @@ export function ResourceDetailContent({
     setIsSaving(false);
   }
 
+  async function handleDelete() {
+    if (isDeleting) return;
+    if (
+      !window.confirm("Delete this resource and all of its uploaded files?")
+    ) {
+      return;
+    }
+
+    setIsDeleting(true);
+    const result = await deleteResource(resource.id);
+    if (result.success) {
+      router.push("/uploaded");
+      router.refresh();
+    } else {
+      setIsDeleting(false);
+      setNoticeMessage(
+        result.error ?? "Failed to delete resource. Please try again.",
+      );
+    }
+  }
+
   return (
     <div className={styles.page}>
       <Navbar />
@@ -64,7 +88,7 @@ export function ResourceDetailContent({
         />
 
         {noticeMessage && (
-          <div className={styles.noticeBanner} role="status">
+          <output className={styles.noticeBanner}>
             <div className={styles.noticeContent}>
               <Info aria-hidden="true" size={17} strokeWidth={1.8} />
               <span>{noticeMessage}</span>
@@ -77,7 +101,7 @@ export function ResourceDetailContent({
             >
               <X aria-hidden="true" size={17} strokeWidth={1.8} />
             </button>
-          </div>
+          </output>
         )}
 
         <header className={styles.header}>
@@ -195,7 +219,7 @@ export function ResourceDetailContent({
                     href={`/api/resources/${resource.id}/download`}
                   >
                     <Download aria-hidden="true" size={17} strokeWidth={1.8} />
-                       Download zip
+                    Download zip
                   </a>
                 )}
                 <button
@@ -209,14 +233,26 @@ export function ResourceDetailContent({
                   {isSaved ? "Saved" : "Save"}
                 </button>
                 {isOwner && (
-                  <button
-                    className={styles.secondaryAction}
-                    onClick={() => setIsEditModalOpen(true)}
-                    type="button"
-                  >
-                    <Edit3 aria-hidden="true" size={17} strokeWidth={1.8} />{" "}
-                    Edit
-                  </button>
+                  <>
+                    <button
+                      className={styles.secondaryAction}
+                      disabled={isDeleting}
+                      onClick={() => setIsEditModalOpen(true)}
+                      type="button"
+                    >
+                      <Edit3 aria-hidden="true" size={17} strokeWidth={1.8} />{" "}
+                      Edit
+                    </button>
+                    <button
+                      className={styles.secondaryAction}
+                      disabled={isDeleting}
+                      onClick={handleDelete}
+                      type="button"
+                    >
+                      <Trash2 aria-hidden="true" size={17} strokeWidth={1.8} />{" "}
+                      {isDeleting ? "Deleting..." : "Delete"}
+                    </button>
+                  </>
                 )}
               </div>
             </section>

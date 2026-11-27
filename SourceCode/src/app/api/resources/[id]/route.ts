@@ -3,15 +3,20 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import {
+  checkRateLimit,
+  isModeratorEmail,
+  rateLimitResponse,
+} from "@/lib/rateLimit";
+import {
   deleteLocalFiles,
   FileValidationError,
+  type StoredFile,
   saveFileLocally,
-  StoredFile,
   validateUploadBatch,
 } from "@/lib/storage";
-import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
 import { normalizeSafeExternalUrl } from "@/lib/url";
 import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
+import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
 import {
   getFormFiles,
   getFormString,
@@ -41,7 +46,15 @@ export async function GET(
     }
 
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: "Invalid resource ID." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid resource ID." },
+        { status: 400 },
+      );
+    }
+
+    const rate = checkRateLimit(`detail:${currentUserId}`, 120, 60_000);
+    if (!rate.allowed) {
+      return rateLimitResponse(rate.retryAfterSeconds);
     }
 
     const resource = await db.resources.findUnique({
@@ -65,10 +78,10 @@ export async function GET(
         },
         saved_resources: currentUserId
           ? {
-            where: {
-              user_id: currentUserId,
-            },
-          }
+              where: {
+                user_id: currentUserId,
+              },
+            }
           : false,
       },
     });
@@ -166,7 +179,15 @@ export async function PATCH(
     }
 
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: "Invalid resource ID." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid resource ID." },
+        { status: 400 },
+      );
+    }
+
+    const rate = checkRateLimit(`edit:${userId}`, 20, 60_000);
+    if (!rate.allowed) {
+      return rateLimitResponse(rate.retryAfterSeconds);
     }
 
     const existingResource = await db.resources.findUnique({
@@ -180,7 +201,10 @@ export async function PATCH(
       );
     }
 
-    if (existingResource.uploaded_by !== userId) {
+    if (
+      existingResource.uploaded_by !== userId &&
+      !isModeratorEmail(session?.user?.email)
+    ) {
       return NextResponse.json(
         { error: "Forbidden. You are not authorised to edit this resource." },
         { status: 403 },
@@ -222,7 +246,10 @@ export async function PATCH(
       try {
         const parsed = JSON.parse(item);
         rawUrl = typeof parsed?.url === "string" ? parsed.url : "";
-        linkTitle = typeof parsed?.title === "string" && parsed.title.trim() ? parsed.title.trim() : rawUrl;
+        linkTitle =
+          typeof parsed?.title === "string" && parsed.title.trim()
+            ? parsed.title.trim()
+            : rawUrl;
       } catch {
         // Plain string link
       }
@@ -230,7 +257,10 @@ export async function PATCH(
       const safeUrl = normalizeSafeExternalUrl(rawUrl);
       if (!safeUrl) {
         return NextResponse.json(
-          { error: "All external links must use a valid http:// or https:// URL." },
+          {
+            error:
+              "All external links must use a valid http:// or https:// URL.",
+          },
           { status: 400 },
         );
       }
@@ -370,6 +400,97 @@ export async function PATCH(
     console.error("Failed to update resource:", error);
     return NextResponse.json(
       { error: "Failed to update resource." },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(
+  _: Request,
+  {
+    params,
+  }: {
+    params: Promise<{
+      id: string;
+    }>;
+  },
+) {
+  const { id } = await params;
+  try {
+    const session = await auth();
+    const userId = session?.user?.id;
+
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Unauthorised. Please sign in to delete resources." },
+        { status: 401 },
+      );
+    }
+
+    if (!isValidUuid(id)) {
+      return NextResponse.json(
+        { error: "Invalid resource ID." },
+        { status: 400 },
+      );
+    }
+
+    const rate = checkRateLimit(`delete:${userId}`, 20, 60_000);
+    if (!rate.allowed) {
+      return rateLimitResponse(rate.retryAfterSeconds);
+    }
+
+    const existingResource = await db.resources.findUnique({
+      where: { resource_id: id },
+      include: {
+        resource_files: {
+          select: { storage_key: true },
+        },
+      },
+    });
+
+    if (!existingResource) {
+      return NextResponse.json(
+        { error: "Resource not found." },
+        { status: 404 },
+      );
+    }
+
+    if (
+      existingResource.uploaded_by !== userId &&
+      !isModeratorEmail(session?.user?.email)
+    ) {
+      return NextResponse.json(
+        { error: "Forbidden. You are not authorised to delete this resource." },
+        { status: 403 },
+      );
+    }
+
+    const storageKeys = existingResource.resource_files.map(
+      (file) => file.storage_key,
+    );
+
+    await db.$transaction(async (tx: Prisma.TransactionClient) => {
+      await tx.resources.delete({
+        where: { resource_id: id },
+      });
+
+      if (existingResource.folder_id) {
+        await tx.folders.deleteMany({
+          where: {
+            folder_id: existingResource.folder_id,
+            resources: { none: {} },
+          },
+        });
+      }
+    });
+
+    await deleteLocalFiles(storageKeys);
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Failed to delete resource:", error);
+    return NextResponse.json(
+      { error: "Failed to delete resource." },
       { status: 500 },
     );
   }

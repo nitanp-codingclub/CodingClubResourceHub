@@ -1,14 +1,34 @@
 import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { verifyLinkBodySchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
   try {
+    const session = await auth();
+    const userId = session?.user?.id;
+    if (!userId) {
+      return NextResponse.json(
+        { verified: false, safe: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
+    const rate = checkRateLimit(`verify-link:${userId}`, 20, 60_000);
+    if (!rate.allowed) {
+      return rateLimitResponse(rate.retryAfterSeconds);
+    }
+
     const body = await request.json().catch(() => null);
     const parsedBody = verifyLinkBodySchema.safeParse(body);
 
     if (!parsedBody.success) {
       return NextResponse.json(
-        { verified: false, safe: false, error: "Please enter a URL to verify." },
+        {
+          verified: false,
+          safe: false,
+          error: "Please enter a URL to verify.",
+        },
         { status: 400 },
       );
     }
@@ -85,7 +105,8 @@ export async function POST(request: Request) {
         {
           verified: false,
           safe: false,
-          error: "Unable to verify URL with Google Safe Browsing. Please try again.",
+          error:
+            "Unable to verify URL with Google Safe Browsing. Please try again.",
         },
         { status: 502 },
       );
@@ -93,7 +114,11 @@ export async function POST(request: Request) {
 
     const result = await response.json();
 
-    if (result.matches && Array.isArray(result.matches) && result.matches.length > 0) {
+    if (
+      result.matches &&
+      Array.isArray(result.matches) &&
+      result.matches.length > 0
+    ) {
       return NextResponse.json({
         verified: true,
         safe: false,

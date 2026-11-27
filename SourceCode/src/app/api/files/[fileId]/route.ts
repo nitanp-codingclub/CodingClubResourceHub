@@ -3,6 +3,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { resolveStoredFilePath } from "@/lib/storage";
 
 const UUID_REGEX =
@@ -20,8 +21,12 @@ const INLINE_SAFE_MIME: Record<string, string> = {
   ".csv": "text/plain; charset=utf-8",
 };
 
-function encodeContentDisposition(disposition: "inline" | "attachment", fileName: string): string {
-  const asciiFallback = fileName.replace(/[^a-zA-Z0-9._ -]/g, "_").trim() || "download";
+function encodeContentDisposition(
+  disposition: "inline" | "attachment",
+  fileName: string,
+): string {
+  const asciiFallback =
+    fileName.replace(/[^a-zA-Z0-9._ -]/g, "_").trim() || "download";
   return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 }
 
@@ -32,6 +37,11 @@ export async function GET(
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rate = checkRateLimit(`file:${session.user.id}`, 60, 60_000);
+  if (!rate.allowed) {
+    return rateLimitResponse(rate.retryAfterSeconds);
   }
 
   const { fileId } = await params;
@@ -73,4 +83,3 @@ export async function GET(
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 }
-

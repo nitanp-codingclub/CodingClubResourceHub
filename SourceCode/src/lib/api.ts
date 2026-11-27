@@ -218,3 +218,29 @@ export async function updateResource(
     };
   }
 }
+
+// DELETE /api/resources/:id
+export async function deleteResource(
+  id: string,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const response = await fetch(`/api/resources/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      return {
+        success: false,
+        error: body?.error ?? `Request failed with status ${response.status}`,
+      };
+    }
+
+    return { success: true };
+  } catch {
+    return {
+      success: false,
+      error: "Could not reach the server. Please try again in a moment.",
+    };
+  }
+}

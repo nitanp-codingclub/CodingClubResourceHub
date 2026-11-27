@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
+import { isValidUuid } from "@/lib/validation";
 
 // POST /api/resources/:id/save
 // Toggles the saved state of a resource for the current user.
@@ -20,7 +22,18 @@ export async function POST(
       );
     }
 
+    const rate = checkRateLimit(`save:${userId}`, 60, 60_000);
+    if (!rate.allowed) {
+      return rateLimitResponse(rate.retryAfterSeconds);
+    }
+
     const { id: resourceId } = await params;
+    if (!isValidUuid(resourceId)) {
+      return NextResponse.json(
+        { error: "Invalid resource ID." },
+        { status: 400 },
+      );
+    }
     const body = await request.json().catch(() => ({}));
     const shouldSave = body?.saved !== false; // default to saving if not specified
 
