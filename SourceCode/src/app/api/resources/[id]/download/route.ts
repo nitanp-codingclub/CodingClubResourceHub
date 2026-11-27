@@ -186,6 +186,7 @@ export async function GET(
 
     const used = new Set<string>();
     const entries: { name: string; diskPath: string }[] = [];
+    const missingFiles: string[] = [];
 
     for (const file of resource.resource_files) {
       let diskPath = "";
@@ -197,13 +198,27 @@ export async function GET(
             name: uniqueName(file.file_name, used),
             diskPath,
           });
+        } else {
+          missingFiles.push(file.file_name);
         }
       } catch {
         console.error(
           "Zip: missing file on disk",
           diskPath || file.storage_key,
         );
+        missingFiles.push(file.file_name);
       }
+    }
+
+    if (missingFiles.length > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "One or more files for this resource are missing from storage.",
+          missingFiles,
+        },
+        { status: 404 },
+      );
     }
 
     if (entries.length === 0) {

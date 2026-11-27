@@ -4,6 +4,7 @@ import { Edit3, Link2, Upload, X } from "lucide-react";
 import {
   type ChangeEvent,
   type DragEvent,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -59,7 +60,7 @@ type EditResourceModalProps = {
     updatedTags: string[],
     updatedFiles: ResourceFile[],
     updatedLinks: ResourceExternalLink[],
-  ) => void;
+  ) => Promise<{ success: boolean; error?: string }>;
 };
 
 export function EditResourceModal({
@@ -83,17 +84,28 @@ export function EditResourceModal({
   const [titleError, setTitleError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const blobUrlsRef = useRef<Set<string>>(new Set());
   const titleId = useId();
   const tagsId = useId();
   const linkId = useId();
 
-  // Reset local state when opened with initial values
+  const revokeAllBlobUrls = useCallback(() => {
+    for (const url of blobUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+    blobUrlsRef.current.clear();
+  }, []);
+
+  // Reset local state when opened with initial values, and clean up blob URLs on close/unmount
   useEffect(() => {
     if (isOpen) {
+      revokeAllBlobUrls();
       setTitle(initialTitle);
       setTags([...(initialTags ?? [])]);
       setTagDraft("");
@@ -103,8 +115,23 @@ export function EditResourceModal({
       setTitleError(null);
       setFileError(null);
       setLinkError(null);
+      setSubmitError(null);
+      setIsSaving(false);
+    } else {
+      revokeAllBlobUrls();
     }
-  }, [isOpen, initialTitle, initialTags, initialFiles, initialLinks]);
+
+    return () => {
+      revokeAllBlobUrls();
+    };
+  }, [
+    isOpen,
+    initialTitle,
+    initialTags,
+    initialFiles,
+    initialLinks,
+    revokeAllBlobUrls,
+  ]);
 
   // Trap Escape and focus first input
   useEffect(() => {
@@ -178,6 +205,10 @@ export function EditResourceModal({
         rejectionReason = `"${file.name}" isn't a supported file type.`;
         continue;
       }
+      if (file.size === 0) {
+        rejectionReason = `"${file.name}" is empty (0 bytes) and cannot be uploaded.`;
+        continue;
+      }
       if (!isAllowedSize) {
         rejectionReason = `"${file.name}" is larger than ${MAX_FILE_SIZE_MB}MB.`;
         continue;
@@ -185,13 +216,15 @@ export function EditResourceModal({
 
       const friendlyType = getFriendlyFileType(file.type || ext, file.name);
       const resourceType = toResourceFileType(friendlyType);
+      const objectUrl = URL.createObjectURL(file);
+      blobUrlsRef.current.add(objectUrl);
 
       accepted.push({
         id: crypto.randomUUID(),
         name: file.name,
         size: file.size,
         type: resourceType,
-        url: URL.createObjectURL(file),
+        url: objectUrl,
         fileObject: file,
       });
     }
@@ -218,7 +251,14 @@ export function EditResourceModal({
   }
 
   function removeFile(fileIdToRemove: string) {
-    setFiles((current) => current.filter((file) => file.id !== fileIdToRemove));
+    setFiles((current) => {
+      const removed = current.find((file) => file.id === fileIdToRemove);
+      if (removed && blobUrlsRef.current.has(removed.url)) {
+        URL.revokeObjectURL(removed.url);
+        blobUrlsRef.current.delete(removed.url);
+      }
+      return current.filter((file) => file.id !== fileIdToRemove);
+    });
   }
 
   // --- Link handlers ---
@@ -244,8 +284,10 @@ export function EditResourceModal({
   }
 
   // --- Submit handler ---
-  function handleSubmit(event: React.FormEvent) {
+  async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (isSaving) return;
+    setSubmitError(null);
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
@@ -282,7 +324,15 @@ export function EditResourceModal({
       });
     }
 
-    onSave(trimmedTitle, finalTags, files, finalLinks);
+    setIsSaving(true);
+    const result = await onSave(trimmedTitle, finalTags, files, finalLinks);
+    setIsSaving(false);
+
+    if (!result.success) {
+      setSubmitError(
+        result.error ?? "Failed to update resource. Please try again.",
+      );
+    }
   }
 
   return (
@@ -292,6 +342,9 @@ export function EditResourceModal({
       className={styles.overlay}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
       }}
       role="dialog"
     >
@@ -505,16 +558,27 @@ export function EditResourceModal({
             {linkError && <p className={styles.error}>{linkError}</p>}
           </div>
 
+          {submitError && (
+            <p className={styles.error} role="alert">
+              {submitError}
+            </p>
+          )}
+
           <div className={styles.actions}>
             <button
               className={styles.cancelButton}
+              disabled={isSaving}
               onClick={onClose}
               type="button"
             >
               Cancel
             </button>
-            <button className={styles.applyButton} type="submit">
-              Apply Changes
+            <button
+              className={styles.applyButton}
+              disabled={isSaving}
+              type="submit"
+            >
+              {isSaving ? "Saving..." : "Apply Changes"}
             </button>
           </div>
         </form>

@@ -300,17 +300,21 @@ export function ResourceDetailContent({
             });
 
             if (result.success) {
-              setTitle(newTitle);
-              setTags(newTags);
-              setFiles(newFiles);
-              setLinks(newLinks);
+              setTitle(result.data?.title ?? newTitle);
+              setTags(result.data?.tags ?? newTags);
+              setFiles(result.data?.files ?? newFiles);
+              setLinks(result.data?.links ?? newLinks);
               setIsEditModalOpen(false);
               setNoticeMessage("Resource details updated successfully.");
-            } else {
-              setNoticeMessage(
-                result.error ?? "Failed to update resource. Please try again.",
-              );
+              router.refresh();
+              return { success: true };
             }
+
+            return {
+              success: false,
+              error:
+                result.error ?? "Failed to update resource. Please try again.",
+            };
           }}
         />
       )}

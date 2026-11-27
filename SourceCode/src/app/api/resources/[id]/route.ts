@@ -216,6 +216,13 @@ export async function PATCH(
     const rawTagNames = getFormStrings(formData, "tags");
     const rawLinks = getFormStrings(formData, "links");
     const existingFileIds = getFormStrings(formData, "existingFileIds");
+    const rawNewFiles = formData.getAll("newFiles");
+    if (rawNewFiles.some((item) => item instanceof File && item.size === 0)) {
+      return NextResponse.json(
+        { error: "Empty (0-byte) files cannot be uploaded." },
+        { status: 400 },
+      );
+    }
     const newFiles = getFormFiles(formData, "newFiles");
 
     if (!title || title.length > MAX_TITLE_LENGTH) {
@@ -279,7 +286,21 @@ export async function PATCH(
     }
 
     const savedNewFiles: StoredFile[] = [];
-    let removedStorageKeys: string[] = [];
+    let transactionResult: {
+      removedStorageKeys: string[];
+      files: {
+        id: string;
+        name: string;
+        size: number;
+        type: ReturnType<typeof toResourceFileType>;
+        url: string;
+      }[];
+      links: {
+        id: string;
+        title: string;
+        url: string;
+      }[];
+    };
 
     try {
       // Save newly uploaded files to local storage
@@ -290,7 +311,7 @@ export async function PATCH(
         }
       }
 
-      removedStorageKeys = await db.$transaction(
+      transactionResult = await db.$transaction(
         async (tx: Prisma.TransactionClient) => {
           // 1. Update resource title, updated_at, and linked folder
           await tx.resources.update({
@@ -380,7 +401,30 @@ export async function PATCH(
             });
           }
 
-          return filesToRemove.map((file) => file.storage_key);
+          const updatedFiles = await tx.resource_files.findMany({
+            where: { resource_id: id },
+          });
+          const updatedLinks = await tx.external_links.findMany({
+            where: { resource_id: id },
+          });
+
+          return {
+            removedStorageKeys: filesToRemove.map((file) => file.storage_key),
+            files: updatedFiles.map((file) => ({
+              id: file.file_id,
+              name: file.file_name,
+              size: Number(file.file_size ?? 0),
+              type: toResourceFileType(
+                getFriendlyFileType(file.file_type || "", file.file_name),
+              ),
+              url: `/api/files/${file.file_id}`,
+            })),
+            links: updatedLinks.map((link) => ({
+              id: link.link_id,
+              title: link.title ?? link.url,
+              url: link.url,
+            })),
+          };
         },
       );
     } catch (txError) {
@@ -390,9 +434,17 @@ export async function PATCH(
     }
 
     // Remove deleted files from disk only after the DB transaction commits.
-    await deleteLocalFiles(removedStorageKeys);
+    await deleteLocalFiles(transactionResult.removedStorageKeys);
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      success: true,
+      data: {
+        title,
+        tags: uniqueTagNames,
+        files: transactionResult.files,
+        links: transactionResult.links,
+      },
+    });
   } catch (error) {
     if (error instanceof FileValidationError) {
       return NextResponse.json({ error: error.message }, { status: 400 });

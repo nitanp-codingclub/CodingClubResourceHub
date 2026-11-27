@@ -48,6 +48,17 @@ export async function POST(request: Request) {
     const title = getFormString(formData, "title");
     const rawTagNames = getFormStrings(formData, "tags");
     const links = getFormStrings(formData, "links");
+    const rawFiles = formData.getAll("files");
+    const hasEmptyFile = rawFiles.some(
+      (item) => item instanceof File && item.size === 0,
+    );
+    if (hasEmptyFile) {
+      return NextResponse.json(
+        { error: "Empty (0-byte) files cannot be uploaded." },
+        { status: 400 },
+      );
+    }
+
     const files = getFormFiles(formData, "files");
 
     if (!title || title.length > MAX_TITLE_LENGTH) {

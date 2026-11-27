@@ -126,6 +126,10 @@ export default function CreatePage() {
         rejectionReason = `"${file.name}" isn't a supported file type.`;
         continue;
       }
+      if (file.size === 0) {
+        rejectionReason = `"${file.name}" is empty (0 bytes) and cannot be uploaded.`;
+        continue;
+      }
       if (!isAllowedSize) {
         rejectionReason = `"${file.name}" is larger than ${MAX_FILE_SIZE_MB}MB.`;
         continue;
@@ -304,10 +308,10 @@ export default function CreatePage() {
 
         <form className={styles.form} noValidate onSubmit={handleSubmit}>
           {isSuccess && (
-            <div className={styles.successBanner} role="status">
+            <output className={styles.successBanner}>
               <CheckCircle2 aria-hidden="true" size={18} strokeWidth={1.8} />
               <span>Resource published successfully.</span>
-            </div>
+            </output>
           )}
 
           {submitError && (

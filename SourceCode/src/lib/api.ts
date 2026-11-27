@@ -174,7 +174,16 @@ export async function updateResource(
     files: ResourceFile[];
     links: ResourceExternalLink[];
   },
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{
+  success: boolean;
+  data?: {
+    title: string;
+    tags: string[];
+    files: ResourceFile[];
+    links: ResourceExternalLink[];
+  };
+  error?: string;
+}> {
   const formData = new FormData();
   formData.append("title", payload.title);
   for (const tag of payload.tags) {
@@ -202,15 +211,15 @@ export async function updateResource(
       body: formData,
     });
 
+    const body = await response.json().catch(() => null);
     if (!response.ok) {
-      const body = await response.json().catch(() => null);
       return {
         success: false,
         error: body?.error ?? `Request failed with status ${response.status}`,
       };
     }
 
-    return { success: true };
+    return { success: true, data: body?.data };
   } catch {
     return {
       success: false,
