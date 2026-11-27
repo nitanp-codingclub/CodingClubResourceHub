@@ -86,3 +86,27 @@ CREATE TABLE recently_viewed (
     CONSTRAINT fk_viewed_user FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
     CONSTRAINT fk_viewed_resource FOREIGN KEY (resource_id) REFERENCES resources (resource_id) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS idx_resources_uploaded_by
+    ON resources (uploaded_by);
+
+CREATE INDEX IF NOT EXISTS idx_resources_folder_id
+    ON resources (folder_id);
+
+CREATE INDEX IF NOT EXISTS idx_resources_created_at
+    ON resources (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_resources_uploaded_by_created_at
+    ON resources (uploaded_by, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_resource_files_resource_id
+    ON resource_files (resource_id);
+
+CREATE INDEX IF NOT EXISTS idx_external_links_resource_id
+    ON external_links (resource_id);
+
+CREATE INDEX IF NOT EXISTS idx_saved_resources_user_saved_at
+    ON saved_resources (user_id, saved_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_recently_viewed_user_viewed_at
+    ON recently_viewed (user_id, viewed_at DESC);

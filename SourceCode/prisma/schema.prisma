@@ -35,6 +35,7 @@ model recently_viewed {
   users       users     @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_viewed_user")
 
   @@id([user_id, resource_id])
+  @@index([user_id, viewed_at(sort: Desc)], map: "idx_recently_viewed_user_viewed_at")
 }
 
 model resource_files {
@@ -77,6 +78,8 @@ model resources {
 
   @@index([folder_id], map: "idx_resources_folder_id")
   @@index([uploaded_by], map: "idx_resources_uploaded_by")
+  @@index([created_at(sort: Desc)], map: "idx_resources_created_at")
+  @@index([uploaded_by, created_at(sort: Desc)], map: "idx_resources_uploaded_by_created_at")
 }
 
 model saved_resources {
@@ -87,6 +90,7 @@ model saved_resources {
   users       users     @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_saved_user")
 
   @@id([user_id, resource_id])
+  @@index([user_id, saved_at(sort: Desc)], map: "idx_saved_resources_user_saved_at")
 }
 
 model tags {

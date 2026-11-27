@@ -3,6 +3,24 @@ import { z } from "zod";
 export const MAX_TITLE_LENGTH = 200;
 export const MAX_TAGS_COUNT = 20;
 export const MAX_TAG_LENGTH = 50;
+export const DEFAULT_API_PAGE_LIMIT = 50;
+export const MAX_PAGE_LIMIT = 100;
+
+export function parsePaginationParams(request: Request): {
+  limit: number;
+  offset: number;
+} {
+  const { searchParams } = new URL(request.url);
+  const rawLimit = Number.parseInt(searchParams.get("limit") ?? "", 10);
+  const rawOffset = Number.parseInt(searchParams.get("offset") ?? "", 10);
+
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(MAX_PAGE_LIMIT, Math.max(1, rawLimit))
+    : DEFAULT_API_PAGE_LIMIT;
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+
+  return { limit, offset };
+}
 
 export const uuidSchema = z.string().uuid();
 
@@ -10,7 +28,10 @@ export const titleSchema = z
   .string()
   .trim()
   .min(1, "Title is required.")
-  .max(MAX_TITLE_LENGTH, `Title must be at most ${MAX_TITLE_LENGTH} characters.`);
+  .max(
+    MAX_TITLE_LENGTH,
+    `Title must be at most ${MAX_TITLE_LENGTH} characters.`,
+  );
 
 export const tagSchema = z
   .string()

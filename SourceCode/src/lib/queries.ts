@@ -7,7 +7,27 @@
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
+import { MAX_PAGE_LIMIT } from "@/lib/validation";
 import type { ResourceDetail, ResourceSummary } from "@/types/resource";
+
+export type PaginationOptions = {
+  limit?: number;
+  offset?: number;
+};
+
+const DEFAULT_UI_PAGE_LIMIT = 100;
+
+function normalizePagination(options?: PaginationOptions): {
+  take: number;
+  skip: number;
+} {
+  const rawLimit = options?.limit ?? DEFAULT_UI_PAGE_LIMIT;
+  const rawOffset = options?.offset ?? 0;
+  return {
+    take: Math.min(MAX_PAGE_LIMIT, Math.max(1, Math.trunc(rawLimit))),
+    skip: Math.max(0, Math.trunc(rawOffset)),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Shared formatter
@@ -16,13 +36,11 @@ import type { ResourceDetail, ResourceSummary } from "@/types/resource";
 type DbResourceRow = {
   resource_id: string;
   title?: string | null;
-  created_at: Date | null;
   folders: { name: string } | null;
-  users: { name: string; avatar_url: string | null };
+  users: { name: string };
   resource_files: { file_type: string | null; file_name: string }[];
-  external_links: unknown[];
   resource_tags: { tags: { name: string } }[];
-  saved_resources?: { user_id: string; resource_id: string }[];
+  saved_resources?: { user_id: string }[];
 };
 
 function formatResource(
@@ -48,19 +66,28 @@ function formatResource(
 // Used by the Browse page — includes per-user savedByCurrentUser flag.
 // ---------------------------------------------------------------------------
 
-export async function fetchAllResourcesFromDB(): Promise<ResourceSummary[]> {
+export async function fetchAllResourcesFromDB(
+  pagination?: PaginationOptions,
+): Promise<ResourceSummary[]> {
   const session = await auth();
   const currentUserId = session?.user?.id;
+  const { take, skip } = normalizePagination(pagination);
 
   const resources = await db.resources.findMany({
-    include: {
-      folders: true,
-      users: { select: { name: true, avatar_url: true } },
-      resource_files: true,
-      external_links: true,
-      resource_tags: { include: { tags: true } },
+    take,
+    skip,
+    select: {
+      resource_id: true,
+      title: true,
+      folders: { select: { name: true } },
+      users: { select: { name: true } },
+      resource_files: { select: { file_type: true, file_name: true } },
+      resource_tags: { select: { tags: { select: { name: true } } } },
       saved_resources: currentUserId
-        ? { where: { user_id: currentUserId } }
+        ? {
+            where: { user_id: currentUserId },
+            select: { user_id: true },
+          }
         : false,
     },
     orderBy: { created_at: "desc" },
@@ -74,23 +101,30 @@ export async function fetchAllResourcesFromDB(): Promise<ResourceSummary[]> {
 // Used by the Home page — only resources the current user has saved.
 // ---------------------------------------------------------------------------
 
-export async function fetchSavedResourcesFromDB(): Promise<ResourceSummary[]> {
+export async function fetchSavedResourcesFromDB(
+  pagination?: PaginationOptions,
+): Promise<ResourceSummary[]> {
   const session = await auth();
   const currentUserId = session?.user?.id;
 
   if (!currentUserId) return [];
 
+  const { take, skip } = normalizePagination(pagination);
+
   const rows = await db.saved_resources.findMany({
     where: { user_id: currentUserId },
     orderBy: { saved_at: "desc" },
-    include: {
+    take,
+    skip,
+    select: {
       resources: {
-        include: {
-          folders: true,
-          users: { select: { name: true, avatar_url: true } },
-          resource_files: true,
-          external_links: true,
-          resource_tags: { include: { tags: true } },
+        select: {
+          resource_id: true,
+          title: true,
+          folders: { select: { name: true } },
+          users: { select: { name: true } },
+          resource_files: { select: { file_type: true, file_name: true } },
+          resource_tags: { select: { tags: { select: { name: true } } } },
         },
       },
     },
@@ -101,41 +135,45 @@ export async function fetchSavedResourcesFromDB(): Promise<ResourceSummary[]> {
       {
         resource_id: r.resource_id,
         title: r.title,
-        created_at: r.created_at,
         folders: r.folders,
         users: r.users,
         resource_files: r.resource_files,
-        external_links: r.external_links,
         resource_tags: r.resource_tags,
-        saved_resources: [
-          { user_id: currentUserId, resource_id: r.resource_id },
-        ],
+        saved_resources: [{ user_id: currentUserId }],
       },
       currentUserId,
     ),
   );
 }
 
-export async function fetchRecentlyViewedResourcesFromDB(): Promise<
-  ResourceSummary[]
-> {
+export async function fetchRecentlyViewedResourcesFromDB(
+  pagination?: PaginationOptions,
+): Promise<ResourceSummary[]> {
   const session = await auth();
   const currentUserId = session?.user?.id;
 
   if (!currentUserId) return [];
 
+  const { take, skip } = normalizePagination(pagination);
+
   const rows = await db.recently_viewed.findMany({
     where: { user_id: currentUserId },
     orderBy: { viewed_at: "desc" },
-    include: {
+    take,
+    skip,
+    select: {
       resources: {
-        include: {
-          folders: true,
-          users: { select: { name: true, avatar_url: true } },
-          resource_files: true,
-          external_links: true,
-          resource_tags: { include: { tags: true } },
-          saved_resources: { where: { user_id: currentUserId } },
+        select: {
+          resource_id: true,
+          title: true,
+          folders: { select: { name: true } },
+          users: { select: { name: true } },
+          resource_files: { select: { file_type: true, file_name: true } },
+          resource_tags: { select: { tags: { select: { name: true } } } },
+          saved_resources: {
+            where: { user_id: currentUserId },
+            select: { user_id: true },
+          },
         },
       },
     },
@@ -146,11 +184,9 @@ export async function fetchRecentlyViewedResourcesFromDB(): Promise<
       {
         resource_id: r.resource_id,
         title: r.title,
-        created_at: r.created_at,
         folders: r.folders,
         users: r.users,
         resource_files: r.resource_files,
-        external_links: r.external_links,
         resource_tags: r.resource_tags,
         saved_resources: r.saved_resources,
       },
@@ -185,22 +221,32 @@ export async function recordRecentView(
   }
 }
 
-export async function fetchUploadedResources(): Promise<ResourceSummary[]> {
+export async function fetchUploadedResources(
+  pagination?: PaginationOptions,
+): Promise<ResourceSummary[]> {
   const session = await auth();
   const currentUserId = session?.user?.id;
 
   if (!currentUserId) return [];
 
+  const { take, skip } = normalizePagination(pagination);
+
   const rows = await db.resources.findMany({
     where: { uploaded_by: currentUserId },
     orderBy: { created_at: "desc" },
-    include: {
-      folders: true,
-      users: { select: { name: true, avatar_url: true } },
-      resource_files: true,
-      external_links: true,
-      resource_tags: { include: { tags: true } },
-      saved_resources: { where: { user_id: currentUserId } },
+    take,
+    skip,
+    select: {
+      resource_id: true,
+      title: true,
+      folders: { select: { name: true } },
+      users: { select: { name: true } },
+      resource_files: { select: { file_type: true, file_name: true } },
+      resource_tags: { select: { tags: { select: { name: true } } } },
+      saved_resources: {
+        where: { user_id: currentUserId },
+        select: { user_id: true },
+      },
     },
   });
 
@@ -209,11 +255,9 @@ export async function fetchUploadedResources(): Promise<ResourceSummary[]> {
       {
         resource_id: r.resource_id,
         title: r.title,
-        created_at: r.created_at,
         folders: r.folders,
         users: r.users,
         resource_files: r.resource_files,
-        external_links: r.external_links,
         resource_tags: r.resource_tags,
         saved_resources: r.saved_resources,
       },
@@ -254,10 +298,10 @@ export async function fetchResourceByIdFromDB(
       },
       saved_resources: resolvedUserId
         ? {
-          where: {
-            user_id: resolvedUserId,
-          },
-        }
+            where: {
+              user_id: resolvedUserId,
+            },
+          }
         : false,
     },
   });

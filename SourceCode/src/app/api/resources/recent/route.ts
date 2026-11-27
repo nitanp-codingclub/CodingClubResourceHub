@@ -3,10 +3,11 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { getFriendlyFileType } from "@/lib/utils";
+import { parsePaginationParams } from "@/lib/validation";
 
 // GET /api/resources/recent
 // Returns recently viewed resources for the currently authenticated user.
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const session = await auth();
     const userId = session?.user?.id;
@@ -18,23 +19,35 @@ export async function GET() {
       );
     }
 
+    const { limit, offset } = parsePaginationParams(request);
+
     const recentRows = await db.recently_viewed.findMany({
       where: { user_id: userId },
       orderBy: { viewed_at: "desc" },
-      include: {
+      take: limit,
+      skip: offset,
+      select: {
         resources: {
-          include: {
-            folders: true,
+          select: {
+            resource_id: true,
+            title: true,
+            created_at: true,
+            folders: { select: { name: true } },
             users: {
               select: { name: true, avatar_url: true },
             },
-            resource_files: true,
-            external_links: true,
+            resource_files: {
+              select: { file_type: true, file_name: true },
+            },
+            _count: {
+              select: { external_links: true },
+            },
             resource_tags: {
-              include: { tags: true },
+              select: { tags: { select: { name: true } } },
             },
             saved_resources: {
               where: { user_id: userId },
+              select: { user_id: true },
             },
           },
         },
@@ -51,7 +64,7 @@ export async function GET() {
         getFriendlyFileType(file.file_type || "", file.file_name),
       ),
       filesCount: resource.resource_files.length,
-      linksCount: resource.external_links.length,
+      linksCount: resource._count.external_links,
       savedByCurrentUser: Boolean(resource.saved_resources?.length),
       createdAt: resource.created_at,
     }));

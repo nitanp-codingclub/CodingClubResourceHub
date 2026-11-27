@@ -20,6 +20,7 @@ import {
   getFormStrings,
   MAX_TITLE_LENGTH,
   normalizeValidatedTags,
+  parsePaginationParams,
 } from "@/lib/validation";
 
 export async function POST(request: Request) {
@@ -225,7 +226,7 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const session = await auth();
     const currentUserId = session?.user?.id;
@@ -234,35 +235,45 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const resources = await db.resources.findMany({
-      include: {
-        folders: true,
+    const { limit, offset } = parsePaginationParams(request);
 
+    const resources = await db.resources.findMany({
+      take: limit,
+      skip: offset,
+      select: {
+        resource_id: true,
+        title: true,
+        created_at: true,
+        folders: { select: { name: true } },
         users: {
           select: {
             name: true,
             avatar_url: true,
           },
         },
-
-        resource_files: true,
-        external_links: true,
-
-        resource_tags: {
-          include: {
-            tags: true,
+        resource_files: {
+          select: {
+            file_type: true,
+            file_name: true,
           },
         },
-
-        saved_resources: currentUserId
-          ? {
-              where: {
-                user_id: currentUserId,
-              },
-            }
-          : false,
+        _count: {
+          select: {
+            external_links: true,
+          },
+        },
+        resource_tags: {
+          select: {
+            tags: { select: { name: true } },
+          },
+        },
+        saved_resources: {
+          where: {
+            user_id: currentUserId,
+          },
+          select: { user_id: true },
+        },
       },
-
       orderBy: {
         created_at: "desc",
       },
@@ -283,7 +294,7 @@ export async function GET() {
       ),
 
       filesCount: resource.resource_files.length,
-      linksCount: resource.external_links.length,
+      linksCount: resource._count.external_links,
 
       savedByCurrentUser: Boolean(resource.saved_resources?.length),
 
