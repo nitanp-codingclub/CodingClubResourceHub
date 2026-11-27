@@ -42,9 +42,10 @@ next-env.d.ts
 
 #Uploads
 /storage
+/public/uploads/
 
 #BugReports
 BugReport.md
 
 .next
- node_modules/
+node_modules/
