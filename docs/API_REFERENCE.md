@@ -50,11 +50,11 @@ Creates a new resource with associated files, tags, and external links.
 ---
 
 ### 2.2 List Resources
-Fetches all published resources ordered chronologically (`created_at DESC`). Dynamic searching, multi-tag filtering, file format filters, and sorting are executed client-side (or via `fetchAllResourcesFromDB()` in Server Components).
+Fetches published resources ordered chronologically (`created_at DESC`) with optional `limit` (default `50`, max `100`) and `offset` (default `0`) pagination parameters.
 
 - **URL**: `/api/resources`
 - **Method**: `GET`
-- **Auth Required**: No (User ID is extracted if session is present to set `savedByCurrentUser`)
+- **Auth Required**: Yes (`401 Unauthorized` if not signed in)
 
 #### Response `200 OK`
 ```json
@@ -77,11 +77,11 @@ Fetches all published resources ordered chronologically (`created_at DESC`). Dyn
 ---
 
 ### 2.3 Get Resource Detail
-Retrieves the complete details of a specific resource, including all files, external links, and author info. Automatically logs an entry into the user's `recently_viewed` history if authenticated.
+Retrieves the complete details of a specific resource, including all files, external links, and author info. Automatically logs an entry into the user's `recently_viewed` history.
 
 - **URL**: `/api/resources/:id`
 - **Method**: `GET`
-- **Auth Required**: Optional
+- **Auth Required**: Yes (`401 Unauthorized` if not signed in)
 
 #### Response `200 OK`
 ```json
@@ -183,11 +183,11 @@ Bookmarks or removes a bookmark for a resource for the currently logged-in user.
 ---
 
 ### 2.6 Download Resource as ZIP
-Generates and streams an in-memory ZIP archive containing all file attachments for a resource.
+Streams a ZIP archive containing all file attachments for a resource.
 
 - **URL**: `/api/resources/:id/download`
 - **Method**: `GET`
-- **Auth Required**: No
+- **Auth Required**: Yes (`401 Unauthorized` if not signed in)
 
 #### Response Headers
 - `Content-Type: application/zip`
@@ -196,6 +196,24 @@ Generates and streams an in-memory ZIP archive containing all file attachments f
 
 #### Error Responses
 - `404 Not Found`: Resource does not exist, or has no downloadable files.
+
+---
+
+### 2.7 Delete Resource
+Deletes a resource, its database records, and its stored files on disk. Restricted to the resource owner (or configured `ADMIN_EMAILS` moderators).
+
+- **URL**: `/api/resources/:id`
+- **Method**: `DELETE`
+- **Auth Required**: Yes (Must be owner or moderator)
+
+---
+
+### 2.8 Serve Individual File
+Streams a single uploaded file with `X-Content-Type-Options: nosniff` and safe inline/attachment `Content-Disposition`.
+
+- **URL**: `/api/files/:fileId`
+- **Method**: `GET`
+- **Auth Required**: Yes (`401 Unauthorized` if not signed in)
 
 ---
 
@@ -244,7 +262,7 @@ Verifies an external URL against Google Safe Browsing API v4.
 
 - **URL**: `/api/verify-link`
 - **Method**: `POST`
-- **Auth Required**: No
+- **Auth Required**: Yes (`401 Unauthorized` if not signed in)
 - **Content-Type**: `application/json`
 
 #### Request Body

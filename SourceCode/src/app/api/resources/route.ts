@@ -109,6 +109,7 @@ export async function POST(request: Request) {
         { status: safeBrowsingCheck.status },
       );
     }
+    const verifiedAt = new Date();
 
     validateUploadBatch(files);
 
@@ -185,6 +186,8 @@ export async function POST(request: Request) {
               data: normalizedLinks.map((link) => ({
                 resource_id: resourceId,
                 url: link,
+                verification_status: "safe",
+                verified_at: verifiedAt,
               })),
             });
           }

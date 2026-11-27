@@ -284,6 +284,7 @@ export async function PATCH(
         { status: safeBrowsingCheck.status },
       );
     }
+    const verifiedAt = new Date();
 
     const savedNewFiles: StoredFile[] = [];
     let transactionResult: {
@@ -365,6 +366,8 @@ export async function PATCH(
                 resource_id: id,
                 url: link.url,
                 title: link.title || link.url,
+                verification_status: "safe",
+                verified_at: verifiedAt,
               })),
             });
           }

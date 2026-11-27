@@ -20,16 +20,16 @@ graph TD
         end
 
         subgraph CoreServices["Core Services & Helpers (src/lib)"]
-            AuthService["Auth.js (NextAuth v5)<br/>Google OAuth (@*.nitandhra.ac.in)"]
+            AuthService["Auth.js (NextAuth v5)<br/>Google OAuth (@student.nitandhra.ac.in)"]
             PrismaClient["Prisma ORM Client (src/lib/db.ts)"]
-            StorageService["Local Storage & Safe Browsing<br/>(storage.ts, safeBrowsing.ts)"]
-            ZipService["Streaming Zero-Dependency ZIP Writer<br/>(buildZip / crc32)"]
+            StorageService["Local Storage & Safe Browsing<br/>(storage.ts, urlSafety.ts)"]
+            ZipService["Streaming Zero-Dependency ZIP Writer<br/>(createStreamingZip / updateCrc32)"]
         end
     end
 
     subgraph ExternalServices["External Services & Datastores"]
         Postgres[("PostgreSQL Database<br/>(ResourceHubDB)")]
-        DiskStorage[("Local File Storage<br/>(public/uploads)")]
+        DiskStorage[("Private Local Disk (storage/uploads)")]
         GoogleOAuth["Google Identity Services<br/>(OAuth 2.0)"]
         GoogleSafeBrowsing["Google Safe Browsing API v4"]
     end
@@ -118,18 +118,17 @@ All client-to-server mutations are routed through standard Next.js route handler
 Uploaded files are processed through `src/lib/storage.ts`:
 
 1. **Local Disk Ingestion**:
-   - Files uploaded via `multipart/form-data` are read into memory buffers using `file.arrayBuffer()`.
+   - Files uploaded via `multipart/form-data` are validated against an allowed extension list, magic-byte/text signatures, and per-file/batch size limits.
    - File names are sanitized: `path.basename(file.name).replace(/[^a-zA-Z0-9.-]/g, "_")`.
-   - Stored in `public/uploads/` with a UUID prefix (`<uuid>-<sanitized_name>`) to avoid filename collisions.
-   - Guarded against path traversal using `filePath.startsWith(uploadDir)`.
+   - Stored outside `public/` in `storage/uploads/` with a UUID prefix (`<uuid>-<sanitized_name>`) to prevent direct unauthenticated static access.
+   - Guarded against path traversal using `path.resolve` + trailing `path.sep` checks, and cleaned up automatically on transaction rollback, file removal, or resource deletion.
 
 2. **Database Metadata**:
-   - Stored in the `resource_files` table with original name, detected MIME/file type, byte size, and public static URL (`/uploads/...`).
+   - Stored in the `resource_files` table with original name, detected MIME/file type, byte size, and storage key (`<uuid>-<name>`), served via the authenticated `/api/files/[fileId]` route.
 
-3. **On-the-Fly Dynamic ZIP Packing (`src/app/api/resources/[id]/download/route.ts`)**:
-   - Implements a pure Node.js buffer-based ZIP generator (`buildZip`, `crc32`, and MS-DOS date/time formatting).
-   - Eliminates heavy external binary dependencies or third-party ZIP packages.
-   - Validates existence on disk, resolves filename collisions with sequential numbering (`name (2).pdf`), and streams the resulting `.zip` directly to the user with `Content-Disposition: attachment`.
+3. **Streaming Dynamic ZIP Packing (`src/app/api/resources/[id]/download/route.ts`)**:
+   - Implements a pure Node.js `ReadableStream` ZIP generator (`createStreamingZip`, `updateCrc32`, and MS-DOS date/time formatting).
+   - Eliminates third-party ZIP packages, resolves filename collisions with sequential numbering (`name (2).pdf`), verifies all files exist on disk, and streams the `.zip` archive with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
 
 ---
 
@@ -137,15 +136,14 @@ Uploaded files are processed through `src/lib/storage.ts`:
 
 ### 1. Institutional Google OAuth Authentication
 - Powered by NextAuth v5 (`src/auth.ts`).
-- **Domain Gate**: Authentication callback strictly verifies that `profile.email.endsWith(".nitandhra.ac.in")`. Any login attempt with an unauthorized domain is immediately rejected.
+- **Domain Gate**: Authentication callback strictly verifies `profile.email_verified === true` and exact domain membership (`student.nitandhra.ac.in`), re-validating the session against PostgreSQL on `session()`.
 - **User Upserting**: Successfully authenticated users are automatically synced with the PostgreSQL `users` table. The student's roll number is automatically extracted from their institutional email prefix (`email.split("@")[0]`).
 
-### 2. Owner-Level Authorization Checks
-- Operations that modify or delete resources (`PATCH /api/resources/[id]`) verify that `session.user.id === resource.uploaded_by`.
-- Unauthorized requests return HTTP `401 Unauthorized` or `403 Forbidden`.
+### 2. Owner-Level Authorization & Rate Limiting
+- All resource read/download/file endpoints require an active authenticated session (`401 Unauthorized` otherwise).
+- Operations that modify or delete resources (`PATCH` / `DELETE /api/resources/[id]`) verify `session.user.id === resource.uploaded_by` (or configured `ADMIN_EMAILS` moderators).
+- State-changing, download, and link-verification routes enforce per-user rate limiting (`429 Too Many Requests`).
 
 ### 3. Google Safe Browsing Link Scanning
-- To protect students from malicious external links, external URLs are scanned via the Google Safe Browsing API v4.
-- Checks against `MALWARE`, `SOCIAL_ENGINEERING` (phishing), `UNWANTED_SOFTWARE`, and `POTENTIALLY_HARMFUL_APPLICATION`.
-- Unsafe URLs are blocked at creation time with an informative user warning.
+- External URLs are validated for `http://` / `https://` schemes and scanned server-side via Google Safe Browsing API v4 (`src/lib/urlSafety.ts`) during link verification, creation, and editing, persisting `verification_status` and `verified_at`.
 
