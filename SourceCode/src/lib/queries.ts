@@ -36,6 +36,7 @@ function normalizePagination(options?: PaginationOptions): {
 type DbResourceRow = {
   resource_id: string;
   title?: string | null;
+  uploaded_by: string;
   folders: { name: string } | null;
   users: { name: string };
   resource_files: { file_type: string | null; file_name: string }[];
@@ -58,6 +59,7 @@ function formatResource(
     savedByCurrentUser: currentUserId
       ? Boolean(resource.saved_resources?.length)
       : false,
+    isOwner: Boolean(currentUserId && resource.uploaded_by === currentUserId),
   };
 }
 
@@ -79,6 +81,7 @@ export async function fetchAllResourcesFromDB(
     select: {
       resource_id: true,
       title: true,
+      uploaded_by: true,
       folders: { select: { name: true } },
       users: { select: { name: true } },
       resource_files: { select: { file_type: true, file_name: true } },
@@ -121,6 +124,7 @@ export async function fetchSavedResourcesFromDB(
         select: {
           resource_id: true,
           title: true,
+          uploaded_by: true,
           folders: { select: { name: true } },
           users: { select: { name: true } },
           resource_files: { select: { file_type: true, file_name: true } },
@@ -135,6 +139,7 @@ export async function fetchSavedResourcesFromDB(
       {
         resource_id: r.resource_id,
         title: r.title,
+        uploaded_by: r.uploaded_by,
         folders: r.folders,
         users: r.users,
         resource_files: r.resource_files,
@@ -166,6 +171,7 @@ export async function fetchRecentlyViewedResourcesFromDB(
         select: {
           resource_id: true,
           title: true,
+          uploaded_by: true,
           folders: { select: { name: true } },
           users: { select: { name: true } },
           resource_files: { select: { file_type: true, file_name: true } },
@@ -184,6 +190,7 @@ export async function fetchRecentlyViewedResourcesFromDB(
       {
         resource_id: r.resource_id,
         title: r.title,
+        uploaded_by: r.uploaded_by,
         folders: r.folders,
         users: r.users,
         resource_files: r.resource_files,
@@ -239,6 +246,7 @@ export async function fetchUploadedResources(
     select: {
       resource_id: true,
       title: true,
+      uploaded_by: true,
       folders: { select: { name: true } },
       users: { select: { name: true } },
       resource_files: { select: { file_type: true, file_name: true } },
@@ -255,6 +263,7 @@ export async function fetchUploadedResources(
       {
         resource_id: r.resource_id,
         title: r.title,
+        uploaded_by: r.uploaded_by,
         folders: r.folders,
         users: r.users,
         resource_files: r.resource_files,

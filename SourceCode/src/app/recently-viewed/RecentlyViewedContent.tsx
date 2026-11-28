@@ -6,10 +6,13 @@ import { useMemo, useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialog";
 import { ResourceCard } from "@/components/resources/ResourceCard";
+import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
 import styles from "@/components/shared/ListPage.module.css";
 import { useSavedResources } from "@/lib/saved-resources";
+import { useResourceDelete } from "@/lib/useResourceDelete";
 import type { ResourceSummary } from "@/types/resource";
 
 type SortOption = "title-asc" | "title-desc";
@@ -29,6 +32,13 @@ export function RecentlyViewedContent({
   initialResources,
 }: RecentlyViewedContentProps) {
   const { toggleSaved, withSavedState } = useSavedResources();
+  const {
+    deletingId,
+    statusMessage,
+    dismissStatus,
+    requestDelete,
+    dialogProps,
+  } = useResourceDelete();
   const resources = useMemo(
     () => withSavedState(initialResources),
     [withSavedState, initialResources],
@@ -104,6 +114,11 @@ export function RecentlyViewedContent({
           </p>
         </section>
 
+        <ResourceStatusBanner
+          message={statusMessage}
+          onDismiss={dismissStatus}
+        />
+
         <div className={styles.toolbar}>
           <input
             aria-label="Search recently viewed resources by title, author, or keyword"
@@ -165,7 +180,11 @@ export function RecentlyViewedContent({
           <div className={styles.grid}>
             {visibleResources.map((resource) => (
               <ResourceCard
+                isDeleting={deletingId === resource.id}
                 key={resource.id}
+                onDelete={(resourceId) =>
+                  requestDelete(resourceId, resource.title)
+                }
                 onToggleSave={handleToggleSave}
                 {...resource}
               />
@@ -204,6 +223,7 @@ export function RecentlyViewedContent({
       </main>
 
       <Footer />
+      <DeleteResourceDialog {...dialogProps} />
     </div>
   );
 }

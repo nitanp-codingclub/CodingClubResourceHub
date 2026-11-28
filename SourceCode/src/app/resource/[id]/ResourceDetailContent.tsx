@@ -3,16 +3,18 @@
 import { Download, Edit3, Folder, Info, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { Breadcrumb } from "@/components/resources/Breadcrumb";
+import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialog";
 import { EditResourceModal } from "@/components/resources/EditResourceModal";
 import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
 import { StarIcon } from "@/components/ui/Icons";
-import { deleteResource, updateResource } from "@/lib/api";
+import { updateResource } from "@/lib/api";
 import { useSavedResources } from "@/lib/saved-resources";
+import { useResourceDelete } from "@/lib/useResourceDelete";
 import {
   formatRelativeDate,
   formatViewCount,
@@ -47,9 +49,14 @@ export function ResourceDetailContent({
   const { isSaved: isResourceSaved, toggleSaved } = useSavedResources();
   const isSaved = isResourceSaved(resource.id, resource.savedByCurrentUser);
   const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const handleResourceDeleted = useCallback(() => {
+    router.push("/uploaded");
+  }, [router]);
+  const { isDeleting, requestDelete, dialogProps } = useResourceDelete({
+    onDeleted: handleResourceDeleted,
+  });
 
   const relativeDate = formatRelativeDate(resource.createdAt);
   const viewCount = formatViewCount(resource.views);
@@ -147,27 +154,6 @@ export function ResourceDetailContent({
       savedByCurrentUser: isSaved,
     });
     setIsSaving(false);
-  }
-
-  async function handleDelete() {
-    if (isDeleting) return;
-    if (
-      !window.confirm("Delete this resource and all of its uploaded files?")
-    ) {
-      return;
-    }
-
-    setIsDeleting(true);
-    const result = await deleteResource(resource.id);
-    if (result.success) {
-      router.push("/uploaded");
-      router.refresh();
-    } else {
-      setIsDeleting(false);
-      setNoticeMessage(
-        result.error ?? "Failed to delete resource. Please try again.",
-      );
-    }
   }
 
   return (
@@ -333,9 +319,9 @@ export function ResourceDetailContent({
                       Edit
                     </button>
                     <button
-                      className={styles.secondaryAction}
+                      className={`${styles.secondaryAction} ${styles.dangerAction}`}
                       disabled={isDeleting}
-                      onClick={handleDelete}
+                      onClick={() => requestDelete(resource.id, title)}
                       type="button"
                     >
                       <Trash2 aria-hidden="true" size={17} strokeWidth={1.8} />{" "}
@@ -371,6 +357,8 @@ export function ResourceDetailContent({
       </main>
 
       <Footer />
+
+      {isOwner && <DeleteResourceDialog {...dialogProps} />}
 
       {isOwner && (
         <EditResourceModal

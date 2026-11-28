@@ -1,5 +1,6 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -14,6 +15,8 @@ function iconForResource(fileTypes: ResourceFileType[]) {
 
 export type ResourceCardProps = ResourceSummary & {
   onToggleSave?: (id: string) => void;
+  onDelete?: (id: string) => void;
+  isDeleting?: boolean;
 };
 
 export function ResourceCard({
@@ -23,7 +26,10 @@ export function ResourceCard({
   fileTypes,
   tags,
   savedByCurrentUser,
+  isOwner,
   onToggleSave,
+  onDelete,
+  isDeleting = false,
 }: ResourceCardProps) {
   const router = useRouter();
 
@@ -32,6 +38,7 @@ export function ResourceCard({
   };
 
   const handleCardKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       router.push(`/resource/${id}`);
@@ -39,6 +46,7 @@ export function ResourceCard({
   };
 
   const uniqueFileTypes = Array.from(new Set(fileTypes));
+  const showDelete = Boolean(isOwner && onDelete);
 
   return (
     <article
@@ -61,25 +69,42 @@ export function ResourceCard({
           {title}
         </Link>
 
-        {onToggleSave && (
-          <button
-            aria-label={
-              savedByCurrentUser
-                ? "Remove from saved"
-                : "Save resource"
-            }
-            aria-pressed={savedByCurrentUser}
-            className={`${styles.saveButton} ${
-              savedByCurrentUser ? styles.saveButtonActive : ""
-            }`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleSave(id);
-            }}
-            type="button"
-          >
-            <StarIcon active={savedByCurrentUser === true} />
-          </button>
+        {(onToggleSave || showDelete) && (
+          <div className={styles.cardActions}>
+            {onToggleSave && (
+              <button
+                aria-label={
+                  savedByCurrentUser ? "Remove from saved" : "Save resource"
+                }
+                aria-pressed={savedByCurrentUser}
+                className={`${styles.saveButton} ${
+                  savedByCurrentUser ? styles.saveButtonActive : ""
+                }`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleSave(id);
+                }}
+                type="button"
+              >
+                <StarIcon active={savedByCurrentUser === true} />
+              </button>
+            )}
+            {showDelete && (
+              <button
+                aria-label={`Delete ${title}`}
+                className={styles.deleteButton}
+                disabled={isDeleting}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onDelete?.(id);
+                }}
+                title="Delete resource"
+                type="button"
+              >
+                <Trash2 aria-hidden="true" size={15} strokeWidth={1.8} />
+              </button>
+            )}
+          </div>
         )}
       </div>
 

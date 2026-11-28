@@ -33,6 +33,7 @@ export type ResourceSummary = {
   fileTypes: ResourceFileType[];
   tags: string[];
   savedByCurrentUser?: boolean;
+  isOwner?: boolean;
 };
 
 export type ResourceFile = {

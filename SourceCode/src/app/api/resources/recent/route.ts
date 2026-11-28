@@ -31,6 +31,7 @@ export async function GET(request: Request) {
           select: {
             resource_id: true,
             title: true,
+            uploaded_by: true,
             created_at: true,
             folders: { select: { name: true } },
             users: {
@@ -66,6 +67,7 @@ export async function GET(request: Request) {
       filesCount: resource.resource_files.length,
       linksCount: resource._count.external_links,
       savedByCurrentUser: Boolean(resource.saved_resources?.length),
+      isOwner: resource.uploaded_by === userId,
       createdAt: resource.created_at,
     }));
 

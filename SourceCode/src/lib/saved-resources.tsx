@@ -25,6 +25,7 @@ import {
   useState,
 } from "react";
 
+import type { StatusBannerMessage } from "@/components/resources/ResourceStatusBanner";
 import { toggleSavedResource } from "@/lib/api";
 import type { ResourceSummary } from "@/types/resource";
 
@@ -36,10 +37,15 @@ type SavedResourcesContextValue = {
   isSaved: (id: string, serverValue?: boolean) => boolean;
   /** Flips saved state optimistically, persists it, rolls back on failure. */
   toggleSaved: (resource: ResourceSummary) => Promise<boolean>;
-  /** Applies the effective saved flag to a list of resources. */
+  /** Applies the effective saved flag to a list of resources and hides deleted ones. */
   withSavedState: (resources: ResourceSummary[]) => ResourceSummary[];
-  /** For "saved" collections: drops unsaved items, adds newly saved ones. */
+  /** For "saved" collections: drops unsaved/deleted items, adds newly saved ones. */
   mergeSavedList: (serverList: ResourceSummary[]) => ResourceSummary[];
+  /** Marks a resource as deleted across all lists in the current client session. */
+  markDeleted: (id: string) => void;
+  /** Cross-page transient status banner (e.g. after deleting from detail view). */
+  flashNotice: StatusBannerMessage | null;
+  setFlashNotice: (notice: StatusBannerMessage | null) => void;
 };
 
 const SavedResourcesContext = createContext<SavedResourcesContextValue | null>(
@@ -53,10 +59,24 @@ export function SavedResourcesProvider({
 }) {
   const router = useRouter();
   const [overrides, setOverrides] = useState<Overrides>({});
+  const [deletedIds, setDeletedIds] = useState<Record<string, true>>({});
+  const [flashNotice, setFlashNotice] = useState<StatusBannerMessage | null>(
+    null,
+  );
   // Latest request per resource, so a slow older response can't clobber a newer click.
   const requestCounter = useRef<Record<string, number>>({});
   const overridesRef = useRef(overrides);
   overridesRef.current = overrides;
+
+  const markDeleted = useCallback((id: string) => {
+    setDeletedIds((state) => (state[id] ? state : { ...state, [id]: true }));
+    setOverrides((state) => {
+      if (!state[id]) return state;
+      const rest = { ...state };
+      delete rest[id];
+      return rest;
+    });
+  }, []);
 
   const isSaved = useCallback(
     (id: string, serverValue?: boolean) =>
@@ -75,7 +95,10 @@ export function SavedResourcesProvider({
 
       setOverrides((state) => ({
         ...state,
-        [id]: { saved: next, summary: { ...resource, savedByCurrentUser: next } },
+        [id]: {
+          saved: next,
+          summary: { ...resource, savedByCurrentUser: next },
+        },
       }));
 
       const result = await toggleSavedResource(id, next);
@@ -101,32 +124,55 @@ export function SavedResourcesProvider({
 
   const withSavedState = useCallback(
     (resources: ResourceSummary[]) =>
-      resources.map((resource) => {
-        const override = overrides[resource.id];
-        return override && override.saved !== resource.savedByCurrentUser
-          ? { ...resource, savedByCurrentUser: override.saved }
-          : resource;
-      }),
-    [overrides],
+      resources
+        .filter((resource) => !deletedIds[resource.id])
+        .map((resource) => {
+          const override = overrides[resource.id];
+          return override && override.saved !== resource.savedByCurrentUser
+            ? { ...resource, savedByCurrentUser: override.saved }
+            : resource;
+        }),
+    [deletedIds, overrides],
   );
 
   const mergeSavedList = useCallback(
     (serverList: ResourceSummary[]) => {
       const serverIds = new Set(serverList.map((resource) => resource.id));
       const kept = serverList
-        .filter((resource) => overrides[resource.id]?.saved !== false)
+        .filter(
+          (resource) =>
+            !deletedIds[resource.id] && overrides[resource.id]?.saved !== false,
+        )
         .map((resource) => ({ ...resource, savedByCurrentUser: true }));
       const added = Object.values(overrides)
-        .filter(({ saved, summary }) => saved && !serverIds.has(summary.id))
+        .filter(
+          ({ saved, summary }) =>
+            saved && !deletedIds[summary.id] && !serverIds.has(summary.id),
+        )
         .map(({ summary }) => ({ ...summary, savedByCurrentUser: true }));
       return [...added, ...kept];
     },
-    [overrides],
+    [deletedIds, overrides],
   );
 
   const value = useMemo(
-    () => ({ isSaved, toggleSaved, withSavedState, mergeSavedList }),
-    [isSaved, toggleSaved, withSavedState, mergeSavedList],
+    () => ({
+      isSaved,
+      toggleSaved,
+      withSavedState,
+      mergeSavedList,
+      markDeleted,
+      flashNotice,
+      setFlashNotice,
+    }),
+    [
+      isSaved,
+      toggleSaved,
+      withSavedState,
+      mergeSavedList,
+      markDeleted,
+      flashNotice,
+    ],
   );
 
   return (

@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -411,8 +411,22 @@ export async function PATCH(
             where: { resource_id: id },
           });
 
+          const removedKeys = filesToRemove.map((file) => file.storage_key);
+          const stillReferenced =
+            removedKeys.length > 0
+              ? await tx.resource_files.findMany({
+                  where: { storage_key: { in: removedKeys } },
+                  select: { storage_key: true },
+                })
+              : [];
+          const referencedSet = new Set(
+            stillReferenced.map((file) => file.storage_key),
+          );
+
           return {
-            removedStorageKeys: filesToRemove.map((file) => file.storage_key),
+            removedStorageKeys: removedKeys.filter(
+              (key) => !referencedSet.has(key),
+            ),
             files: updatedFiles.map((file) => ({
               id: file.file_id,
               name: file.file_name,
@@ -524,25 +538,50 @@ export async function DELETE(
       (file) => file.storage_key,
     );
 
-    await db.$transaction(async (tx: Prisma.TransactionClient) => {
-      await tx.resources.delete({
-        where: { resource_id: id },
-      });
-
-      if (existingResource.folder_id) {
-        await tx.folders.deleteMany({
-          where: {
-            folder_id: existingResource.folder_id,
-            resources: { none: {} },
-          },
+    const keysToDelete = await db.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        await tx.resources.delete({
+          where: { resource_id: id },
         });
-      }
-    });
 
-    await deleteLocalFiles(storageKeys);
+        if (existingResource.folder_id) {
+          await tx.folders.deleteMany({
+            where: {
+              folder_id: existingResource.folder_id,
+              resources: { none: {} },
+            },
+          });
+        }
+
+        if (storageKeys.length === 0) {
+          return [];
+        }
+
+        // Only unlink files that are not still referenced by any other resource.
+        const stillReferenced = await tx.resource_files.findMany({
+          where: { storage_key: { in: storageKeys } },
+          select: { storage_key: true },
+        });
+        const referencedSet = new Set(
+          stillReferenced.map((file) => file.storage_key),
+        );
+        return storageKeys.filter((key) => !referencedSet.has(key));
+      },
+    );
+
+    await deleteLocalFiles(keysToDelete);
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return NextResponse.json(
+        { error: "Resource not found." },
+        { status: 404 },
+      );
+    }
     console.error("Failed to delete resource:", error);
     return NextResponse.json(
       { error: "Failed to delete resource." },

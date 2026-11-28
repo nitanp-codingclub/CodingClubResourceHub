@@ -58,6 +58,7 @@ export async function GET(request: Request) {
       filesCount: resource.resource_files.length,
       linksCount: resource._count.external_links,
       savedByCurrentUser: Boolean(resource.saved_resources?.length),
+      isOwner: true,
       createdAt: resource.created_at,
     }));
 

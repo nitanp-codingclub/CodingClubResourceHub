@@ -6,9 +6,12 @@ import { useMemo, useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialog";
 import { ResourceCard } from "@/components/resources/ResourceCard";
+import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
 import { useSavedResources } from "@/lib/saved-resources";
+import { useResourceDelete } from "@/lib/useResourceDelete";
 import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
@@ -30,6 +33,13 @@ export function UploadedContent({
   isAuthenticated,
 }: UploadedContentProps) {
   const { toggleSaved, withSavedState } = useSavedResources();
+  const {
+    deletingId,
+    statusMessage,
+    dismissStatus,
+    requestDelete,
+    dialogProps,
+  } = useResourceDelete();
   const resources = useMemo(
     () => withSavedState(initialResources),
     [withSavedState, initialResources],
@@ -92,6 +102,11 @@ export function UploadedContent({
           </p>
         </section>
 
+        <ResourceStatusBanner
+          message={statusMessage}
+          onDismiss={dismissStatus}
+        />
+
         {isAuthenticated && resources.length > 0 && (
           <div className={styles.statsBar}>
             <span className={styles.resourceCount}>
@@ -120,7 +135,9 @@ export function UploadedContent({
               <select
                 aria-label="Sort resources"
                 className={styles.filterSelect}
-                onChange={(event) => setSortBy(event.target.value as SortOption)}
+                onChange={(event) =>
+                  setSortBy(event.target.value as SortOption)
+                }
                 value={sortBy}
               >
                 {SORT_OPTIONS.map((option) => (
@@ -168,7 +185,11 @@ export function UploadedContent({
           <div className={styles.grid}>
             {visibleResources.map((resource) => (
               <ResourceCard
+                isDeleting={deletingId === resource.id}
                 key={resource.id}
+                onDelete={(resourceId) =>
+                  requestDelete(resourceId, resource.title)
+                }
                 onToggleSave={handleToggleSave}
                 {...resource}
               />
@@ -209,6 +230,7 @@ export function UploadedContent({
       </main>
 
       <Footer />
+      <DeleteResourceDialog {...dialogProps} />
     </div>
   );
 }

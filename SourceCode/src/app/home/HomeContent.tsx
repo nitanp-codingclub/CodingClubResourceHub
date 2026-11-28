@@ -6,9 +6,12 @@ import { useMemo, useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialog";
 import { ResourceCard } from "@/components/resources/ResourceCard";
+import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
 import { useSavedResources } from "@/lib/saved-resources";
+import { useResourceDelete } from "@/lib/useResourceDelete";
 import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
@@ -34,6 +37,13 @@ export function HomeContent({
 }: HomeContentProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const { mergeSavedList, toggleSaved, withSavedState } = useSavedResources();
+  const {
+    deletingId,
+    statusMessage,
+    dismissStatus,
+    requestDelete,
+    dialogProps,
+  } = useResourceDelete();
   const saved = useMemo(
     () => mergeSavedList(savedResources),
     [mergeSavedList, savedResources],
@@ -118,6 +128,11 @@ export function HomeContent({
           </p>
         </section>
 
+        <ResourceStatusBanner
+          message={statusMessage}
+          onDismiss={dismissStatus}
+        />
+
         <div className={styles.toolbar}>
           <input
             aria-label="Search saved and recently viewed resources by title, author, or keyword"
@@ -172,6 +187,7 @@ export function HomeContent({
         </div>
 
         <ResourceSection
+          deletingId={deletingId}
           emptyMessage={
             hasActiveFilters
               ? "No saved resources match your search."
@@ -179,10 +195,12 @@ export function HomeContent({
           }
           heading="Saved Resources"
           href="/saved"
+          onDelete={requestDelete}
           onToggleSave={toggleSave}
           resources={visibleSavedResources}
         />
         <ResourceSection
+          deletingId={deletingId}
           emptyMessage={
             hasActiveFilters
               ? "No recently viewed resources match your search."
@@ -190,11 +208,13 @@ export function HomeContent({
           }
           heading="Recently Viewed"
           href="/recently-viewed"
+          onDelete={requestDelete}
           onToggleSave={toggleSave}
           resources={visibleRecentResources}
         />
       </main>
       <Footer />
+      <DeleteResourceDialog {...dialogProps} />
     </div>
   );
 }
@@ -224,17 +244,21 @@ function filterResources(
 }
 
 type ResourceSectionProps = {
+  deletingId: string | null;
   emptyMessage: string;
   heading: string;
   href: string;
+  onDelete: (id: string, title?: string) => void;
   onToggleSave: (id: string) => void;
   resources: ResourceSummary[];
 };
 
 function ResourceSection({
+  deletingId,
   emptyMessage,
   heading,
   href,
+  onDelete,
   onToggleSave,
   resources,
 }: ResourceSectionProps) {
@@ -253,7 +277,9 @@ function ResourceSection({
         <div className={styles.grid}>
           {resources.map((resource) => (
             <ResourceCard
+              isDeleting={deletingId === resource.id}
               key={resource.id}
+              onDelete={(resourceId) => onDelete(resourceId, resource.title)}
               onToggleSave={onToggleSave}
               {...resource}
             />
