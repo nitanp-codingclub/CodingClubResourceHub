@@ -1,6 +1,7 @@
 "use client";
 
 import { Download, Edit3, Folder, Info, Trash2, X } from "lucide-react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -12,8 +13,14 @@ import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
 import { StarIcon } from "@/components/ui/Icons";
 import { deleteResource, updateResource } from "@/lib/api";
 import { useSavedResources } from "@/lib/saved-resources";
-import { formatRelativeDate, formatViewCount, getInitials } from "@/lib/utils";
-import type { ResourceDetail } from "@/types/resource";
+import {
+  formatRelativeDate,
+  formatViewCount,
+  getBrowserPreviewKind,
+  getInitials,
+  isBrowserOpenableFile,
+} from "@/lib/utils";
+import type { ResourceDetail, ResourceFile } from "@/types/resource";
 
 import styles from "./page.module.css";
 
@@ -29,6 +36,14 @@ export function ResourceDetailContent({
   const [tags, setTags] = useState(resource.tags ?? []);
   const [files, setFiles] = useState(resource.files ?? []);
   const [links, setLinks] = useState(resource.links ?? []);
+  const [selectedFileId, setSelectedFileId] = useState<string | null>(
+    () =>
+      (resource.files ?? []).find((file) => isBrowserOpenableFile(file.name))
+        ?.id ?? null,
+  );
+  const [failedPreviewFileId, setFailedPreviewFileId] = useState<string | null>(
+    null,
+  );
   const { isSaved: isResourceSaved, toggleSaved } = useSavedResources();
   const isSaved = isResourceSaved(resource.id, resource.savedByCurrentUser);
   const [isSaving, setIsSaving] = useState(false);
@@ -43,7 +58,83 @@ export function ResourceDetailContent({
     relativeDate ? `added ${relativeDate}` : null,
     viewCount,
   ].filter(Boolean);
-  const previewFile = files.find((file) => file.type === "pdf");
+  const selectedFile = files.find((file) => file.id === selectedFileId) ?? null;
+
+  function renderPreviewBody(file: ResourceFile) {
+    const previewKind = getBrowserPreviewKind(file.name);
+    const isLoadFailed = failedPreviewFileId === file.id;
+
+    if (isLoadFailed || previewKind === null) {
+      return (
+        <div className={styles.previewUnavailable}>
+          <p className={styles.previewUnavailableTitle}>
+            {isLoadFailed
+              ? `Unable to load preview for ${file.name}.`
+              : "Preview not available for this file type"}
+          </p>
+          <p className={styles.previewUnavailableHint}>
+            {isLoadFailed
+              ? "You can try downloading the file instead."
+              : `${file.name} cannot be previewed in the browser.`}
+          </p>
+          <a
+            className={styles.previewFallbackAction}
+            download={file.name}
+            href={file.url}
+          >
+            <Download aria-hidden="true" size={16} strokeWidth={1.8} />
+            Download {file.name}
+          </a>
+        </div>
+      );
+    }
+
+    if (previewKind === "pdf") {
+      return (
+        <object
+          aria-label={`Preview of ${file.name}`}
+          className={styles.previewObject}
+          data={file.url}
+          key={file.id}
+          type="application/pdf"
+        >
+          <p className={styles.previewFallback}>
+            Preview isn&apos;t available yet.{" "}
+            <a href={file.url} rel="noopener noreferrer" target="_blank">
+              Open {file.name}
+            </a>
+          </p>
+        </object>
+      );
+    }
+
+    if (previewKind === "image") {
+      return (
+        <div className={styles.previewImageWrapper}>
+          <Image
+            alt={`Preview of ${file.name}`}
+            className={styles.previewImage}
+            fill
+            key={file.id}
+            onError={() => setFailedPreviewFileId(file.id)}
+            sizes="(max-width: 900px) 100vw, 760px"
+            src={file.url}
+            unoptimized
+          />
+        </div>
+      );
+    }
+
+    return (
+      <iframe
+        className={styles.previewIframe}
+        key={file.id}
+        onError={() => setFailedPreviewFileId(file.id)}
+        src={file.url}
+        title={`Preview of ${file.name}`}
+      />
+    );
+  }
 
   async function handleToggleSave() {
     setIsSaving(true);
@@ -140,8 +231,13 @@ export function ResourceDetailContent({
                 <div className={styles.fileList}>
                   {files.map((file) => (
                     <ResourceFileItem
+                      isSelected={file.id === selectedFile?.id}
                       key={file.id}
                       label={file.name}
+                      onSelect={() => {
+                        setFailedPreviewFileId(null);
+                        setSelectedFileId(file.id);
+                      }}
                       size={file.size}
                       type={file.type}
                       url={file.url}
@@ -159,31 +255,24 @@ export function ResourceDetailContent({
               )}
             </section>
 
-            {previewFile && (
+            {selectedFile && (
               <section
                 aria-labelledby="preview-heading"
                 className={styles.section}
               >
-                <h2 className={styles.sectionTitle} id="preview-heading">
-                  PDF Preview
-                </h2>
-                <div className={styles.previewFrame}>
-                  <object
-                    className={styles.previewObject}
-                    data={previewFile.url}
-                    type="application/pdf"
+                <div className={styles.previewHeader}>
+                  <h2 className={styles.sectionTitle} id="preview-heading">
+                    File Preview
+                  </h2>
+                  <span
+                    className={styles.previewFileName}
+                    title={selectedFile.name}
                   >
-                    <p className={styles.previewFallback}>
-                      Preview isn&apos;t available yet.{" "}
-                      <a
-                        href={previewFile.url}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        Open {previewFile.name}
-                      </a>
-                    </p>
-                  </object>
+                    {selectedFile.name}
+                  </span>
+                </div>
+                <div className={styles.previewFrame}>
+                  {renderPreviewBody(selectedFile)}
                 </div>
               </section>
             )}
@@ -300,10 +389,24 @@ export function ResourceDetailContent({
             });
 
             if (result.success) {
+              const nextFiles = result.data?.files ?? newFiles;
               setTitle(result.data?.title ?? newTitle);
               setTags(result.data?.tags ?? newTags);
-              setFiles(result.data?.files ?? newFiles);
+              setFiles(nextFiles);
               setLinks(result.data?.links ?? newLinks);
+              setFailedPreviewFileId(null);
+              setSelectedFileId((currentId) => {
+                if (
+                  currentId &&
+                  nextFiles.some((file) => file.id === currentId)
+                ) {
+                  return currentId;
+                }
+                return (
+                  nextFiles.find((file) => isBrowserOpenableFile(file.name))
+                    ?.id ?? null
+                );
+              });
               setIsEditModalOpen(false);
               setNoticeMessage("Resource details updated successfully.");
               router.refresh();

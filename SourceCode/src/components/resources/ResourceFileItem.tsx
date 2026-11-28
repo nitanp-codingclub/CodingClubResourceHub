@@ -1,6 +1,6 @@
 import { Download, ExternalLink } from "lucide-react";
-import { formatFileSize } from "@/lib/utils";
 import { normalizeSafeExternalUrl } from "@/lib/url";
+import { formatFileSize, isBrowserOpenableFile } from "@/lib/utils";
 import type { ResourceFileType } from "@/types/resource";
 
 import styles from "./ResourceFileItem.module.css";
@@ -10,6 +10,8 @@ type ResourceFileItemProps = {
   label: string;
   size?: number;
   url: string;
+  isSelected?: boolean;
+  onSelect?: () => void;
 };
 
 export function ResourceFileItem({
@@ -17,27 +19,65 @@ export function ResourceFileItem({
   label,
   size,
   url,
+  isSelected = false,
+  onSelect,
 }: ResourceFileItemProps) {
   const isExternalLink = type === "link";
-  const safeHref = isExternalLink ? (normalizeSafeExternalUrl(url) ?? "#") : url;
-  const hasValidExternalHref = !isExternalLink || safeHref !== "#";
+  const safeHref = isExternalLink
+    ? (normalizeSafeExternalUrl(url) ?? "#")
+    : url;
+  const hasValidExternalHref = safeHref !== "#";
+  const canOpenInNewTab = !isExternalLink && isBrowserOpenableFile(label);
+
+  function handleDoubleClick() {
+    if (!canOpenInNewTab || !url) return;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  const rowContent = (
+    <>
+      <span className={styles.badge}>{type.toUpperCase()}</span>
+      <span className={styles.label}>{label}</span>
+      {size !== undefined && (
+        <span className={styles.size}>{formatFileSize(size)}</span>
+      )}
+    </>
+  );
 
   return (
-    <div className={styles.item}>
-      {/* The whole row is clickable: this link's ::after stretches over the row. */}
-      <a
-        aria-label={`View ${label}`}
-        className={styles.viewLink}
-        href={safeHref}
-        rel={hasValidExternalHref ? "noopener noreferrer" : undefined}
-        target={hasValidExternalHref ? "_blank" : undefined}
-      >
-        <span className={styles.badge}>{type.toUpperCase()}</span>
-        <span className={styles.label}>{label}</span>
-        {size !== undefined && (
-          <span className={styles.size}>{formatFileSize(size)}</span>
-        )}
-      </a>
+    <div className={`${styles.item} ${isSelected ? styles.itemSelected : ""}`}>
+      {/* The whole row is clickable: this element's ::after stretches over the row. */}
+      {isExternalLink ? (
+        <a
+          aria-label={`View ${label}`}
+          className={styles.viewLink}
+          href={safeHref}
+          rel={hasValidExternalHref ? "noopener noreferrer" : undefined}
+          target={hasValidExternalHref ? "_blank" : undefined}
+        >
+          {rowContent}
+        </a>
+      ) : (
+        <button
+          aria-label={
+            canOpenInNewTab
+              ? `Preview ${label}. Double-click to open in a new tab`
+              : `Preview ${label}`
+          }
+          aria-pressed={isSelected}
+          className={`${styles.viewLink} ${styles.fileButton}`}
+          onClick={onSelect}
+          onDoubleClick={handleDoubleClick}
+          title={
+            canOpenInNewTab
+              ? "Click to preview • Double-click to open in a new tab"
+              : "Click to select file"
+          }
+          type="button"
+        >
+          {rowContent}
+        </button>
+      )}
       {isExternalLink ? (
         <ExternalLink
           aria-hidden="true"

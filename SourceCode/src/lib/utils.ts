@@ -94,3 +94,36 @@ export function toResourceFileType(friendlyType: string): ResourceFileType
 		default: return "txt";
 	}
 }
+
+export type BrowserPreviewKind = "pdf" | "image" | "text";
+
+// Must stay aligned with INLINE_SAFE_MIME in /api/files/[fileId]/route.ts.
+const BROWSER_OPENABLE_KIND_BY_EXT: Record<string, BrowserPreviewKind> = {
+	".pdf": "pdf",
+	".png": "image",
+	".jpg": "image",
+	".jpeg": "image",
+	".gif": "image",
+	".webp": "image",
+	".txt": "text",
+	".md": "text",
+	".csv": "text",
+};
+
+function getLowerFileExtension(fileName: string): string {
+	const trimmed = fileName.trim();
+	const lastDot = trimmed.lastIndexOf(".");
+	if (lastDot <= 0 || lastDot === trimmed.length - 1) return "";
+	return trimmed.slice(lastDot).toLowerCase();
+}
+
+export function getBrowserPreviewKind(
+	fileName: string,
+): BrowserPreviewKind | null {
+	const ext = getLowerFileExtension(fileName);
+	return BROWSER_OPENABLE_KIND_BY_EXT[ext] ?? null;
+}
+
+export function isBrowserOpenableFile(fileName: string): boolean {
+	return getBrowserPreviewKind(fileName) !== null;
+}
