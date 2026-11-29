@@ -38,4 +38,3 @@ afterAll(async () => {
   restoreFetch();
   await db.$disconnect();
 });
-

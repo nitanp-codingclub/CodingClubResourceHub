@@ -87,4 +87,3 @@ export async function authenticateAsNewUser(overrides?: {
   authenticateAsUser(user);
   return user;
 }
-

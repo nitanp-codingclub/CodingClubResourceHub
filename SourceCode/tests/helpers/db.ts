@@ -42,4 +42,3 @@ export async function resetTestDatabase(): Promise<void> {
     db.users.deleteMany(),
   ]);
 }
-
