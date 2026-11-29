@@ -9,6 +9,7 @@
     "lint": "biome check",
     "format": "biome format --write",
     "postinstall": "prisma generate",
+    "prepare": "cd .. && husky",
     "test": "vitest run",
     "test:watch": "vitest"
   },
