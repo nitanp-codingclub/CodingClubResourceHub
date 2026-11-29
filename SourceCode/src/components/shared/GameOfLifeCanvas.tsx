@@ -132,7 +132,11 @@ function parseHexToRgba(hex: string, alpha: number): string | null {
   return null;
 }
 
-function withAlpha(colorValue: string, alpha: number, fallback: string): string {
+function withAlpha(
+  colorValue: string,
+  alpha: number,
+  fallback: string,
+): string {
   const hexRgba = parseHexToRgba(colorValue, alpha);
   if (hexRgba) return hexRgba;
 
@@ -227,10 +231,28 @@ function seedSimulation(state: SimulationState): void {
   if (cols >= 18 && rows >= 14) {
     stampPattern(state, GLIDER_SE, 2, Math.floor(cols * 0.28), 1);
     stampPattern(state, GLIDER_SW, 3, Math.floor(cols * 0.72), 1);
-    stampPattern(state, GLIDER_NE, Math.max(2, rows - 8), Math.floor(cols * 0.22), 1);
-    stampPattern(state, GLIDER_NW, Math.max(2, rows - 7), Math.floor(cols * 0.78), 1);
+    stampPattern(
+      state,
+      GLIDER_NE,
+      Math.max(2, rows - 8),
+      Math.floor(cols * 0.22),
+      1,
+    );
+    stampPattern(
+      state,
+      GLIDER_NW,
+      Math.max(2, rows - 7),
+      Math.floor(cols * 0.78),
+      1,
+    );
     stampPattern(state, LWSS, Math.floor(rows * 0.24), 2, 1);
-    stampPattern(state, R_PENTOMINO, Math.floor(rows * 0.7), Math.floor(cols * 0.84), 1);
+    stampPattern(
+      state,
+      R_PENTOMINO,
+      Math.floor(rows * 0.7),
+      Math.floor(cols * 0.84),
+      1,
+    );
   }
 }
 
@@ -523,7 +545,9 @@ export function GameOfLifeCanvas() {
 
     window.addEventListener("resize", handleResize);
     window.addEventListener("storage", handleStorage);
-    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("pointermove", handlePointerMove, {
+      passive: true,
+    });
     window.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
@@ -546,10 +570,11 @@ export function GameOfLifeCanvas() {
   }, []);
 
   return (
-    <canvas
+    <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 h-full w-full"
-      ref={canvasRef}
-    />
+    >
+      <canvas className="h-full w-full" ref={canvasRef} />
+    </div>
   );
 }

@@ -5,4 +5,3 @@ export default async function CreatePage() {
   await requireAuthenticatedSession();
   return <CreateContent />;
 }
-

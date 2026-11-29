@@ -8,4 +8,3 @@ export async function requireAuthenticatedSession() {
   }
   return session;
 }
-

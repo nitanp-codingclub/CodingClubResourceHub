@@ -59,7 +59,8 @@ export async function verifyLinkWithSafeBrowsing(
       const data = await response.json().catch(() => null);
       return {
         safe: false,
-        error: data?.error || "Invalid URL. Please check the URL and try again.",
+        error:
+          data?.error || "Invalid URL. Please check the URL and try again.",
       };
     }
     return {

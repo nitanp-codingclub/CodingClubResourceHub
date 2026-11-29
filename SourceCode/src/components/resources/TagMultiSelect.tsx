@@ -89,11 +89,10 @@ export function TagMultiSelect({
       </button>
 
       {open && (
-        <div
+        <fieldset
           aria-label="Filter by tags"
           className={styles.panel}
           id={panelId}
-          role="group"
         >
           {tags.length === 0 ? (
             <p className={styles.empty}>No tags available</p>
@@ -125,7 +124,7 @@ export function TagMultiSelect({
               )}
             </>
           )}
-        </div>
+        </fieldset>
       )}
     </div>
   );

@@ -152,4 +152,3 @@ describe("Step 5: GET /api/resources/[id]", () => {
     expect(response.status).toBe(404);
   });
 });
-

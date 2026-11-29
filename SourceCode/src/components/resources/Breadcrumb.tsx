@@ -20,11 +20,18 @@ export function Breadcrumb({ items }: { items: BreadcrumbItem[] }) {
                   {item.label}
                 </Link>
               ) : (
-                <span aria-current={isLast ? "page" : undefined} className={styles.current}>
+                <span
+                  aria-current={isLast ? "page" : undefined}
+                  className={styles.current}
+                >
                   {item.label}
                 </span>
               )}
-              {!isLast && <span aria-hidden="true" className={styles.separator}>›</span>}
+              {!isLast && (
+                <span aria-hidden="true" className={styles.separator}>
+                  ›
+                </span>
+              )}
             </li>
           );
         })}

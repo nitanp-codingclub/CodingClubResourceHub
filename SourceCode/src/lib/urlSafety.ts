@@ -56,7 +56,8 @@ export async function verifyExternalUrlsWithSafeBrowsing(
       return {
         ok: false,
         status: 400,
-        error: "One or more links are flagged as unsafe by Google Safe Browsing.",
+        error:
+          "One or more links are flagged as unsafe by Google Safe Browsing.",
       };
     }
 
@@ -70,4 +71,3 @@ export async function verifyExternalUrlsWithSafeBrowsing(
     };
   }
 }
-

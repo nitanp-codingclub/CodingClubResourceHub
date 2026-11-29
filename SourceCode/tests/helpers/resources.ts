@@ -52,4 +52,3 @@ export async function createResourceViaApi(options: {
   };
   return json.data.resource_id;
 }
-

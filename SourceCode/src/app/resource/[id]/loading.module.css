@@ -1,6 +1,36 @@
-@keyframes pulse { 0%, 100% { opacity: .4; } 50% { opacity: .7; } }
-.skeletonBreadcrumb, .skeletonTitle, .skeletonMeta, .skeletonBlock { border-radius: 8px; background: var(--skeleton-bg); animation: pulse 1400ms ease-in-out infinite; }
-.skeletonBreadcrumb { width: 200px; height: 16px; margin-bottom: 12px; }
-.skeletonTitle { width: min(100%, 420px); height: 28px; margin-bottom: 10px; }
-.skeletonMeta { width: 260px; height: 14px; margin: 8px 0 24px; }
-.skeletonBlock { width: 100%; margin-bottom: 18px; }
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+.skeletonBreadcrumb,
+.skeletonTitle,
+.skeletonMeta,
+.skeletonBlock {
+  border-radius: 8px;
+  background: var(--skeleton-bg);
+  animation: pulse 1400ms ease-in-out infinite;
+}
+.skeletonBreadcrumb {
+  width: 200px;
+  height: 16px;
+  margin-bottom: 12px;
+}
+.skeletonTitle {
+  width: min(100%, 420px);
+  height: 28px;
+  margin-bottom: 10px;
+}
+.skeletonMeta {
+  width: 260px;
+  height: 14px;
+  margin: 8px 0 24px;
+}
+.skeletonBlock {
+  width: 100%;
+  margin-bottom: 18px;
+}

@@ -2,7 +2,6 @@
 
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { FileTypeIcon, StarIcon } from "@/components/ui/Icons";
 import type { ResourceFileType, ResourceSummary } from "@/types/resource";
@@ -31,41 +30,17 @@ export function ResourceCard({
   onDelete,
   isDeleting = false,
 }: ResourceCardProps) {
-  const router = useRouter();
-
-  const handleCardClick = () => {
-    router.push(`/resource/${id}`);
-  };
-
-  const handleCardKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.target !== event.currentTarget) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      router.push(`/resource/${id}`);
-    }
-  };
-
   const uniqueFileTypes = Array.from(new Set(fileTypes));
   const showDelete = Boolean(isOwner && onDelete);
 
   return (
-    <article
-      className={styles.card}
-      onClick={handleCardClick}
-      onKeyDown={handleCardKeyDown}
-      role="link"
-      tabIndex={0}
-    >
+    <article className={styles.card}>
       <div className={styles.cardHeader}>
         <span aria-hidden="true" className={styles.icon}>
           <FileTypeIcon type={iconForResource(fileTypes)} />
         </span>
 
-        <Link
-          className={styles.title}
-          href={`/resource/${id}`}
-          onClick={(event) => event.stopPropagation()}
-        >
+        <Link className={styles.title} href={`/resource/${id}`}>
           {title}
         </Link>
 
@@ -80,10 +55,7 @@ export function ResourceCard({
                 className={`${styles.saveButton} ${
                   savedByCurrentUser ? styles.saveButtonActive : ""
                 }`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onToggleSave(id);
-                }}
+                onClick={() => onToggleSave(id)}
                 type="button"
               >
                 <StarIcon active={savedByCurrentUser === true} />
@@ -94,10 +66,7 @@ export function ResourceCard({
                 aria-label={`Delete ${title}`}
                 className={styles.deleteButton}
                 disabled={isDeleting}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onDelete?.(id);
-                }}
+                onClick={() => onDelete?.(id)}
                 title="Delete resource"
                 type="button"
               >

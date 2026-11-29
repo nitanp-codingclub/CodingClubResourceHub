@@ -131,4 +131,3 @@ describe("Step 8: owner DELETE /api/resources/[id]", () => {
     expect(missingResponse.status).toBe(404);
   });
 });
-

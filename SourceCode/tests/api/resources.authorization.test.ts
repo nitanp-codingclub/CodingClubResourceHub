@@ -119,4 +119,3 @@ describe("Step 9: non-owner authorization (403 on PATCH and DELETE)", () => {
     expect(existsSync(resolveStoredFilePath(storageKey))).toBe(true);
   });
 });
-

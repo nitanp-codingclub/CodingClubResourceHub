@@ -147,4 +147,3 @@ describe("Step 4: GET /api/resources", () => {
     expect(pageTwo.map((item) => item.id)).toEqual([ids[0]]);
   });
 });
-

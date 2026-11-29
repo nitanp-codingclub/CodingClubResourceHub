@@ -108,7 +108,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (requestedUrl.origin === new URL(baseUrl).origin) {
           return requestedUrl.toString();
         }
-      } catch { }
+      } catch {}
 
       return baseUrl;
     },

@@ -56,8 +56,10 @@
   right: 0;
   z-index: 100;
   width: max(100%, 220px);
+  min-width: 0;
   max-height: 300px;
   overflow-y: auto;
+  margin: 0;
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 10px;

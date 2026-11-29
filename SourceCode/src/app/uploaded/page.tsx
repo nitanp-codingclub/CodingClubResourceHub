@@ -8,9 +8,6 @@ export default async function UploadedPage() {
   const resources = await fetchUploadedResources();
 
   return (
-    <UploadedContent
-      initialResources={resources}
-      isAuthenticated={true}
-    />
+    <UploadedContent initialResources={resources} isAuthenticated={true} />
   );
 }

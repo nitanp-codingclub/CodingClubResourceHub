@@ -28,6 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: static theme initialization script prevents flash before hydration
           dangerouslySetInnerHTML={{
             __html: themeInitScript,
           }}

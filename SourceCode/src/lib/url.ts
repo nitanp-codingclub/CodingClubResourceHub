@@ -14,4 +14,3 @@ export function normalizeSafeExternalUrl(rawUrl: string): string | null {
     return null;
   }
 }
-

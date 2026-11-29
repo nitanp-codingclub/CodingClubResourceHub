@@ -270,13 +270,15 @@ body {
 }
 
 html.light-theme .theme-toggle-button svg:first-child {
-  transform: rotate(0deg) scale(1) !important;
-  opacity: 1 !important;
+  rotate: 0deg;
+  scale: 1;
+  opacity: 1;
 }
 
 html.light-theme .theme-toggle-button svg:last-child {
-  transform: rotate(-90deg) scale(0) !important;
-  opacity: 0 !important;
+  rotate: -90deg;
+  scale: 0;
+  opacity: 0;
 }
 
 /* ─── Micro-interaction keyframes ───────────────────────────────── */
