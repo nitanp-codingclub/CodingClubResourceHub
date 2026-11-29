@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  verify:
+    name: Typecheck, Build, and API Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ResourceHubTestDB
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d ResourceHubTestDB"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    defaults:
+      run:
+        working-directory: SourceCode
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ResourceHubTestDB
+      AUTH_SECRET: ci-test-auth-secret-at-least-32-chars
+      GOOGLE_CLIENT_ID: ci-test-google-client-id
+      GOOGLE_CLIENT_SECRET: ci-test-google-client-secret
+      GOOGLE_SAFE_BROWSING_API_KEY: ci-test-safe-browsing-key
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: SourceCode/package-lock.json
+
+      - name: Install dependencies
+        env:
+          HUSKY: "0"
+        run: npm ci
+
+      - name: Generate Next.js route types
+        run: npx next typegen
+
+      - name: Validate Prisma schema
+        run: npx prisma validate
+
+      - name: Run Biome lint and formatting check
+        run: npm run lint
+
+      - name: Run TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Build Next.js application
+        run: npm run build
+
+      - name: Push Prisma schema to test database
+        run: npx prisma db push --skip-generate
+
+      - name: Run API integration tests
+        run: npm test
