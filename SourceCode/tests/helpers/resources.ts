@@ -1,5 +1,19 @@
 import { POST as createResource } from "@/app/api/resources/route";
 
+export type ApiResourceSummary = {
+  id: string;
+  title: string;
+  author: string;
+  authorAvatar: string | null;
+  tags: string[];
+  fileTypes: string[];
+  filesCount: number;
+  linksCount: number;
+  savedByCurrentUser: boolean;
+  isOwner: boolean;
+  createdAt: string;
+};
+
 export function makePdfFile(
   name = "sample.pdf",
   content = "%PDF-1.4\n% Sample PDF\n",
