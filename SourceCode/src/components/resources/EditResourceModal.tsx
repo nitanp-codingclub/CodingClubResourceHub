@@ -290,7 +290,7 @@ export function EditResourceModal({
     const safety = await verifyLinkWithSafeBrowsing(value);
     setIsVerifyingLink(false);
 
-    if (!safety.safe) {
+    if (!safety.safe && !safety.outage) {
       setLinkError(safety.error ?? "This URL could not be verified as safe.");
       return;
     }
@@ -300,7 +300,11 @@ export function EditResourceModal({
       { id: crypto.randomUUID(), title: value, url: value },
     ]);
     setLinkDraft("");
-    setLinkError(null);
+    setLinkError(
+      safety.outage
+        ? "Safe Browsing is temporarily unavailable; link added as unverified."
+        : null,
+    );
   }
 
   function removeLink(linkIdToRemove: string) {
@@ -349,7 +353,7 @@ export function EditResourceModal({
     const finalLinks = [...links];
     if (pendingLink) {
       const safety = await verifyLinkWithSafeBrowsing(pendingLink);
-      if (!safety.safe) {
+      if (!safety.safe && !safety.outage) {
         setIsSaving(false);
         setLinkError(safety.error ?? "This URL could not be verified as safe.");
         return;

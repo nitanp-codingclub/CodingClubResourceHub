@@ -215,6 +215,14 @@ export default function CreatePage() {
           result.message || "URL verified as safe. Click Add to include it.",
         isError: false,
       });
+    } else if (result.outage) {
+      setVerifiedUrl(raw);
+      setVerifyMessage({
+        text:
+          result.error ||
+          "Safe Browsing is temporarily unavailable. You can click Add to include it as unverified.",
+        isError: false,
+      });
     } else {
       setVerifiedUrl(null);
       setVerifyMessage({

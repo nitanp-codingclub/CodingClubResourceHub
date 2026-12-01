@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { getFriendlyFileType } from "@/lib/utils";
 import { parsePaginationParams } from "@/lib/validation";
 
@@ -17,6 +18,11 @@ export async function GET(request: Request) {
         { error: "Unauthorised. Please sign in to view recent resources." },
         { status: 401 },
       );
+    }
+
+    const rate = checkRateLimit(`recent:${userId}`, 120, 60_000);
+    if (!rate.allowed) {
+      return rateLimitResponse(rate.retryAfterSeconds);
     }
 
     const { limit, offset } = parsePaginationParams(request);

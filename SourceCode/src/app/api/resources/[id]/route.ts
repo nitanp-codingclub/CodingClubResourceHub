@@ -307,6 +307,7 @@ export async function PATCH(
 
     const safeBrowsingCheck = await verifyExternalUrlsWithSafeBrowsing(
       parsedLinks.map((l) => l.url),
+      { allowUnverifiedOnOutage: true },
     );
     if (!safeBrowsingCheck.ok) {
       return NextResponse.json(
@@ -314,7 +315,6 @@ export async function PATCH(
         { status: safeBrowsingCheck.status },
       );
     }
-    const verifiedAt = new Date();
 
     const savedNewFiles: StoredFile[] = [];
     let transactionResult: {
@@ -396,8 +396,8 @@ export async function PATCH(
                 resource_id: id,
                 url: link.url,
                 title: link.title || link.url,
-                verification_status: "safe",
-                verified_at: verifiedAt,
+                verification_status: safeBrowsingCheck.verificationStatus,
+                verified_at: safeBrowsingCheck.verifiedAt,
               })),
             });
           }

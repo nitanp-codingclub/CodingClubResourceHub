@@ -101,15 +101,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const safeBrowsingCheck =
-      await verifyExternalUrlsWithSafeBrowsing(normalizedLinks);
+    const safeBrowsingCheck = await verifyExternalUrlsWithSafeBrowsing(
+      normalizedLinks,
+      { allowUnverifiedOnOutage: true },
+    );
     if (!safeBrowsingCheck.ok) {
       return NextResponse.json(
         { error: safeBrowsingCheck.error },
         { status: safeBrowsingCheck.status },
       );
     }
-    const verifiedAt = new Date();
 
     validateUploadBatch(files);
 
@@ -186,8 +187,8 @@ export async function POST(request: Request) {
               data: normalizedLinks.map((link) => ({
                 resource_id: resourceId,
                 url: link,
-                verification_status: "safe",
-                verified_at: verifiedAt,
+                verification_status: safeBrowsingCheck.verificationStatus,
+                verified_at: safeBrowsingCheck.verifiedAt,
               })),
             });
           }
@@ -247,6 +248,11 @@ export async function GET(request: Request) {
 
     if (!currentUserId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rate = checkRateLimit(`list:${currentUserId}`, 120, 60_000);
+    if (!rate.allowed) {
+      return rateLimitResponse(rate.retryAfterSeconds);
     }
 
     const { limit, offset } = parsePaginationParams(request);

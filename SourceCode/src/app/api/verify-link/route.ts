@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
+import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
 import { verifyLinkBodySchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
@@ -59,71 +60,31 @@ export async function POST(request: Request) {
       );
     }
 
-    const apiKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
-
-    if (!apiKey) {
-      return NextResponse.json(
-        {
-          verified: false,
-          safe: false,
-          error: "Google Safe Browsing API key is not configured.",
-        },
-        { status: 500 },
-      );
-    }
-
-    const endpoint = `https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${encodeURIComponent(apiKey)}`;
-
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        client: {
-          clientId: "coding-club-resource-hub",
-          clientVersion: "1.0.0",
-        },
-        threatInfo: {
-          threatTypes: [
-            "MALWARE",
-            "SOCIAL_ENGINEERING",
-            "UNWANTED_SOFTWARE",
-            "POTENTIALLY_HARMFUL_APPLICATION",
-          ],
-          platformTypes: ["ANY_PLATFORM"],
-          threatEntryTypes: ["URL"],
-          threatEntries: [{ url: parsedUrl.href }],
-        },
-      }),
+    const result = await verifyExternalUrlsWithSafeBrowsing([parsedUrl.href], {
+      allowUnverifiedOnOutage: false,
     });
 
-    if (!response.ok) {
-      const errorPayload = await response.json().catch(() => null);
-      console.error("Google Safe Browsing verification failed:", errorPayload);
+    if (!result.ok) {
+      if (result.verified) {
+        return NextResponse.json({
+          verified: true,
+          safe: false,
+          error: "This URL has been flagged as unsafe by Google Safe Browsing.",
+        });
+      }
+
       return NextResponse.json(
         {
           verified: false,
           safe: false,
+          outage: Boolean(result.outage),
           error:
-            "Unable to verify URL with Google Safe Browsing. Please try again.",
+            result.status === 500
+              ? result.error
+              : "Unable to verify URL with Google Safe Browsing. Please try again.",
         },
-        { status: 502 },
+        { status: result.status },
       );
-    }
-
-    const result = await response.json();
-
-    if (
-      result.matches &&
-      Array.isArray(result.matches) &&
-      result.matches.length > 0
-    ) {
-      return NextResponse.json({
-        verified: true,
-        safe: false,
-        error: "This URL has been flagged as unsafe by Google Safe Browsing.",
-      });
     }
 
     return NextResponse.json({
