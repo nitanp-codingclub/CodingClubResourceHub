@@ -1,29 +1,41 @@
 import type {
   CreateResourcePayload,
   CreateResourceResult,
-  ResourceDetail,
   ResourceExternalLink,
   ResourceFile,
   ResourceSummary,
 } from "@/types/resource";
 
-function getApiBaseUrl(): string {
-  if (typeof window !== "undefined") return "";
-  return (
-    process.env.NEXT_PUBLIC_APP_URL ||
-    `http://127.0.0.1:${process.env.PORT || 3000}`
-  );
-}
+export type ResourcePageEndpoint =
+  | "/api/resources"
+  | "/api/resources/saved"
+  | "/api/resources/recent"
+  | "/api/resources/uploaded";
 
-// GET /api/resources
-export async function fetchResources(): Promise<ResourceSummary[]> {
-  const response = await fetch(`${getApiBaseUrl()}/api/resources`, {
-    cache: "no-store",
-  });
+// Paginated client-side list fetch backed by the /api/resources* endpoints.
+export async function fetchResourcePage(
+  endpoint: ResourcePageEndpoint,
+  offset: number,
+  limit = 50,
+): Promise<{ items: ResourceSummary[]; hasMore: boolean }> {
+  const requestLimit = Math.min(100, Math.max(1, limit) + 1);
+  const response = await fetch(
+    `${endpoint}?limit=${requestLimit}&offset=${Math.max(0, offset)}`,
+    { cache: "no-store" },
+  );
   if (!response.ok) {
-    throw new Error(`Failed to fetch resources (status ${response.status})`);
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      body?.error ??
+        `Failed to load more resources (status ${response.status})`,
+    );
   }
-  return await response.json();
+  const rows = (await response.json()) as ResourceSummary[];
+  const hasMore = rows.length > limit;
+  return {
+    items: hasMore ? rows.slice(0, limit) : rows,
+    hasMore,
+  };
 }
 
 // POST /api/resources
@@ -68,51 +80,6 @@ export async function createResource(
   }
 }
 
-// GET /api/resources/saved
-export async function fetchSavedResources(): Promise<ResourceSummary[]> {
-  const response = await fetch(`${getApiBaseUrl()}/api/resources/saved`, {
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch saved resources (status ${response.status})`,
-    );
-  }
-  return await response.json();
-}
-
-// GET /api/resources/recent
-export async function fetchRecentlyViewedResources(): Promise<
-  ResourceSummary[]
-> {
-  const response = await fetch(`${getApiBaseUrl()}/api/resources/recent`, {
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch recent resources (status ${response.status})`,
-    );
-  }
-  return await response.json();
-}
-
-// GET /api/resources/:id (for client-side callers; Server Components use fetchResourceByIdFromDB)
-export async function fetchResourceById(
-  id: string,
-): Promise<ResourceDetail | null> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/resources/${encodeURIComponent(id)}`,
-    { cache: "no-store" },
-  );
-  if (response.status === 404) return null;
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch resource details (status ${response.status})`,
-    );
-  }
-  return await response.json();
-}
-
 // POST /api/resources/:id/save (toggle)
 // Sends { saved: boolean } to the backend. Returns { success: false } on
 // failure so callers can revert their optimistic UI update.
@@ -134,19 +101,6 @@ export async function toggleSavedResource(
   } catch {
     return { success: false };
   }
-}
-
-// GET /api/resources/uploaded
-export async function fetchUploadedResources(): Promise<ResourceSummary[]> {
-  const response = await fetch(`${getApiBaseUrl()}/api/resources/uploaded`, {
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch uploaded resources (status ${response.status})`,
-    );
-  }
-  return await response.json();
 }
 
 // PATCH /api/resources/:id

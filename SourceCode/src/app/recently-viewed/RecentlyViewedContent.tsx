@@ -7,11 +7,13 @@ import { useMemo, useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialog";
+import { LoadMoreButton } from "@/components/resources/LoadMoreButton";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
 import styles from "@/components/shared/ListPage.module.css";
 import { useSavedResources } from "@/lib/saved-resources";
+import { usePaginatedResources } from "@/lib/usePaginatedResources";
 import { useResourceDelete } from "@/lib/useResourceDelete";
 import type { ResourceSummary } from "@/types/resource";
 
@@ -26,12 +28,25 @@ const ALL_AUTHORS = "__all_authors__";
 
 type RecentlyViewedContentProps = {
   initialResources: ResourceSummary[];
+  initialHasMore?: boolean;
 };
 
 export function RecentlyViewedContent({
   initialResources,
+  initialHasMore = false,
 }: RecentlyViewedContentProps) {
   const { toggleSaved, withSavedState } = useSavedResources();
+  const {
+    items: paginatedResources,
+    hasMore,
+    isLoadingMore,
+    loadMoreError,
+    loadMore,
+  } = usePaginatedResources(
+    initialResources,
+    initialHasMore,
+    "/api/resources/recent",
+  );
   const {
     deletingId,
     statusMessage,
@@ -40,8 +55,8 @@ export function RecentlyViewedContent({
     dialogProps,
   } = useResourceDelete();
   const resources = useMemo(
-    () => withSavedState(initialResources),
-    [withSavedState, initialResources],
+    () => withSavedState(paginatedResources),
+    [withSavedState, paginatedResources],
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
@@ -220,6 +235,13 @@ export function RecentlyViewedContent({
             )}
           </div>
         )}
+
+        <LoadMoreButton
+          error={loadMoreError}
+          hasMore={hasMore}
+          isLoading={isLoadingMore}
+          onLoadMore={loadMore}
+        />
       </main>
 
       <Footer />

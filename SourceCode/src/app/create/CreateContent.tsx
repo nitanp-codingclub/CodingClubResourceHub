@@ -19,9 +19,13 @@ import {
   MAX_FILE_SIZE_BYTES,
   MAX_FILE_SIZE_MB,
   MAX_FILES_PER_RESOURCE,
+  MAX_TAG_LENGTH,
+  MAX_TAGS_COUNT,
+  MAX_TITLE_LENGTH,
   MAX_TOTAL_UPLOAD_BYTES,
   MAX_TOTAL_UPLOAD_MB,
 } from "@/lib/uploadRules";
+import { isDuplicateUrl } from "@/lib/url";
 import { formatFileSize } from "@/lib/utils";
 import styles from "./page.module.css";
 
@@ -76,6 +80,7 @@ export default function CreatePage() {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [tagError, setTagError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -85,12 +90,26 @@ export default function CreatePage() {
   function addTag(rawValue: string) {
     const value = rawValue.trim().replace(/,+$/, "");
     if (!value) return;
-    setTags((current) =>
-      current.some((tag) => tag.toLowerCase() === value.toLowerCase())
-        ? current
-        : [...current, value],
-    );
+
+    if (value.length > MAX_TAG_LENGTH) {
+      setTagError(`Each tag must be at most ${MAX_TAG_LENGTH} characters.`);
+      return;
+    }
+
+    if (tags.some((tag) => tag.toLowerCase() === value.toLowerCase())) {
+      setTagDraft("");
+      setTagError(null);
+      return;
+    }
+
+    if (tags.length >= MAX_TAGS_COUNT) {
+      setTagError(`You can add at most ${MAX_TAGS_COUNT} tags.`);
+      return;
+    }
+
+    setTags((current) => [...current, value]);
     setTagDraft("");
+    setTagError(null);
   }
 
   function handleTagKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -108,6 +127,7 @@ export default function CreatePage() {
 
   function removeTag(tagToRemove: string) {
     setTags((current) => current.filter((tag) => tag !== tagToRemove));
+    setTagError(null);
   }
 
   function validateAndAddFiles(fileList: FileList | File[]) {
@@ -204,6 +224,19 @@ export default function CreatePage() {
       return;
     }
 
+    if (
+      isDuplicateUrl(
+        links.map((link) => link.url),
+        raw,
+      )
+    ) {
+      setVerifyMessage({
+        text: "This link has already been added.",
+        isError: true,
+      });
+      return;
+    }
+
     setIsVerifyingLink(true);
     const result = await verifyLinkWithSafeBrowsing(raw);
     setIsVerifyingLink(false);
@@ -246,6 +279,19 @@ export default function CreatePage() {
       return;
     }
 
+    if (
+      isDuplicateUrl(
+        links.map((link) => link.url),
+        value,
+      )
+    ) {
+      setVerifyMessage({
+        text: "This link has already been added.",
+        isError: true,
+      });
+      return;
+    }
+
     setLinks((current) => [
       ...current,
       { id: crypto.randomUUID(), url: value },
@@ -262,8 +308,11 @@ export default function CreatePage() {
 
   function validateForm() {
     const nextErrors: Record<string, string> = {};
-    if (!title.trim()) {
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
       nextErrors.title = "Give the resource a title.";
+    } else if (trimmedTitle.length > MAX_TITLE_LENGTH) {
+      nextErrors.title = `Title must be at most ${MAX_TITLE_LENGTH} characters.`;
     }
     if (files.length === 0 && links.length === 0) {
       if (linkDraft.trim()) {
@@ -352,6 +401,7 @@ export default function CreatePage() {
             <input
               className={styles.input}
               id={titleId}
+              maxLength={MAX_TITLE_LENGTH}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="e.g. Graph Algorithms - Shortest Path"
               type="text"
@@ -384,13 +434,18 @@ export default function CreatePage() {
               <input
                 className={styles.tagInput}
                 id={tagsId}
-                onChange={(event) => setTagDraft(event.target.value)}
+                maxLength={MAX_TAG_LENGTH}
+                onChange={(event) => {
+                  setTagDraft(event.target.value);
+                  if (tagError) setTagError(null);
+                }}
                 onKeyDown={handleTagKeyDown}
                 placeholder="Add tag..."
                 type="text"
                 value={tagDraft}
               />
             </div>
+            {tagError && <span className={styles.errorText}>{tagError}</span>}
           </div>
 
           <div className={styles.field}>

@@ -283,6 +283,8 @@ export async function PATCH(
         // Plain string link
       }
 
+      if (!rawUrl.trim()) continue;
+
       const safeUrl = normalizeSafeExternalUrl(rawUrl);
       if (!safeUrl) {
         return NextResponse.json(
@@ -500,6 +502,15 @@ export async function PATCH(
   } catch (error) {
     if (error instanceof FileValidationError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return NextResponse.json(
+        { error: "Resource not found." },
+        { status: 404 },
+      );
     }
     console.error("Failed to update resource:", error);
     return NextResponse.json(

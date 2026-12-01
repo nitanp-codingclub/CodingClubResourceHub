@@ -7,11 +7,13 @@ import { useMemo, useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialog";
+import { LoadMoreButton } from "@/components/resources/LoadMoreButton";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
 import styles from "@/components/shared/ListPage.module.css";
 import { useSavedResources } from "@/lib/saved-resources";
+import { usePaginatedResources } from "@/lib/usePaginatedResources";
 import { useResourceDelete } from "@/lib/useResourceDelete";
 import type { ResourceSummary } from "@/types/resource";
 
@@ -26,10 +28,25 @@ const ALL_AUTHORS = "__all_authors__";
 
 type SavedContentProps = {
   initialResources: ResourceSummary[];
+  initialHasMore?: boolean;
 };
 
-export function SavedContent({ initialResources }: SavedContentProps) {
+export function SavedContent({
+  initialResources,
+  initialHasMore = false,
+}: SavedContentProps) {
   const { mergeSavedList, toggleSaved } = useSavedResources();
+  const {
+    items: paginatedResources,
+    hasMore,
+    isLoadingMore,
+    loadMoreError,
+    loadMore,
+  } = usePaginatedResources(
+    initialResources,
+    initialHasMore,
+    "/api/resources/saved",
+  );
   const {
     deletingId,
     statusMessage,
@@ -38,8 +55,8 @@ export function SavedContent({ initialResources }: SavedContentProps) {
     dialogProps,
   } = useResourceDelete();
   const resources = useMemo(
-    () => mergeSavedList(initialResources),
-    [mergeSavedList, initialResources],
+    () => mergeSavedList(paginatedResources),
+    [mergeSavedList, paginatedResources],
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
@@ -218,6 +235,13 @@ export function SavedContent({ initialResources }: SavedContentProps) {
             )}
           </div>
         )}
+
+        <LoadMoreButton
+          error={loadMoreError}
+          hasMore={hasMore}
+          isLoading={isLoadingMore}
+          onLoadMore={loadMore}
+        />
       </main>
 
       <Footer />

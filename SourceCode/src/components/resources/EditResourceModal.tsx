@@ -19,9 +19,13 @@ import {
   MAX_FILE_SIZE_BYTES,
   MAX_FILE_SIZE_MB,
   MAX_FILES_PER_RESOURCE,
+  MAX_TAG_LENGTH,
+  MAX_TAGS_COUNT,
+  MAX_TITLE_LENGTH,
   MAX_TOTAL_UPLOAD_BYTES,
   MAX_TOTAL_UPLOAD_MB,
 } from "@/lib/uploadRules";
+import { isDuplicateUrl } from "@/lib/url";
 import {
   formatFileSize,
   getFriendlyFileType,
@@ -81,6 +85,7 @@ export function EditResourceModal({
   const [linkDraft, setLinkDraft] = useState("");
 
   const [titleError, setTitleError] = useState<string | null>(null);
+  const [tagError, setTagError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -113,6 +118,7 @@ export function EditResourceModal({
       setLinks([...(initialLinks ?? [])]);
       setLinkDraft("");
       setTitleError(null);
+      setTagError(null);
       setFileError(null);
       setLinkError(null);
       setSubmitError(null);
@@ -166,12 +172,25 @@ export function EditResourceModal({
     const value = rawValue.trim().replace(/,+$/, "");
     if (!value) return;
 
-    setTags((current) =>
-      current.some((tag) => tag.toLowerCase() === value.toLowerCase())
-        ? current
-        : [...current, value],
-    );
+    if (value.length > MAX_TAG_LENGTH) {
+      setTagError(`Each tag must be at most ${MAX_TAG_LENGTH} characters.`);
+      return;
+    }
+
+    if (tags.some((tag) => tag.toLowerCase() === value.toLowerCase())) {
+      setTagDraft("");
+      setTagError(null);
+      return;
+    }
+
+    if (tags.length >= MAX_TAGS_COUNT) {
+      setTagError(`You can add at most ${MAX_TAGS_COUNT} tags.`);
+      return;
+    }
+
+    setTags((current) => [...current, value]);
     setTagDraft("");
+    setTagError(null);
   }
 
   function handleTagKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -189,6 +208,7 @@ export function EditResourceModal({
 
   function removeTag(tagToRemove: string) {
     setTags((current) => current.filter((tag) => tag !== tagToRemove));
+    setTagError(null);
   }
 
   // --- File handlers ---
@@ -285,6 +305,16 @@ export function EditResourceModal({
       return;
     }
 
+    if (
+      isDuplicateUrl(
+        links.map((link) => link.url),
+        value,
+      )
+    ) {
+      setLinkError("This link has already been added.");
+      return;
+    }
+
     setLinkError(null);
     setIsVerifyingLink(true);
     const safety = await verifyLinkWithSafeBrowsing(value);
@@ -323,10 +353,25 @@ export function EditResourceModal({
       titleInputRef.current?.focus();
       return;
     }
+    if (trimmedTitle.length > MAX_TITLE_LENGTH) {
+      setTitleError(`Title must be at most ${MAX_TITLE_LENGTH} characters.`);
+      titleInputRef.current?.focus();
+      return;
+    }
 
     const pendingLink = linkDraft.trim();
     if (pendingLink && !isValidUrl(pendingLink)) {
       setLinkError("Enter a full URL, e.g. https://example.com");
+      return;
+    }
+    if (
+      pendingLink &&
+      isDuplicateUrl(
+        links.map((link) => link.url),
+        pendingLink,
+      )
+    ) {
+      setLinkError("This link has already been added.");
       return;
     }
 
@@ -340,11 +385,20 @@ export function EditResourceModal({
     // Commit any uncommitted tag draft
     const finalTags = [...tags];
     const pendingTag = tagDraft.trim().replace(/,+$/, "");
-    if (
-      pendingTag &&
-      !finalTags.some((tag) => tag.toLowerCase() === pendingTag.toLowerCase())
-    ) {
-      finalTags.push(pendingTag);
+    if (pendingTag) {
+      if (pendingTag.length > MAX_TAG_LENGTH) {
+        setTagError(`Each tag must be at most ${MAX_TAG_LENGTH} characters.`);
+        return;
+      }
+      if (
+        !finalTags.some((tag) => tag.toLowerCase() === pendingTag.toLowerCase())
+      ) {
+        if (finalTags.length >= MAX_TAGS_COUNT) {
+          setTagError(`You can add at most ${MAX_TAGS_COUNT} tags.`);
+          return;
+        }
+        finalTags.push(pendingTag);
+      }
     }
 
     setIsSaving(true);
@@ -418,6 +472,7 @@ export function EditResourceModal({
               aria-invalid={Boolean(titleError)}
               className={styles.input}
               id={titleId}
+              maxLength={MAX_TITLE_LENGTH}
               onChange={(e) => {
                 setTitle(e.target.value);
                 if (titleError && e.target.value.trim()) setTitleError(null);
@@ -457,13 +512,18 @@ export function EditResourceModal({
               <input
                 className={styles.tagInput}
                 id={tagsId}
-                onChange={(e) => setTagDraft(e.target.value)}
+                maxLength={MAX_TAG_LENGTH}
+                onChange={(e) => {
+                  setTagDraft(e.target.value);
+                  if (tagError) setTagError(null);
+                }}
                 onKeyDown={handleTagKeyDown}
                 placeholder={tags.length === 0 ? "Add tag..." : "Add more..."}
                 type="text"
                 value={tagDraft}
               />
             </div>
+            {tagError && <p className={styles.error}>{tagError}</p>}
           </div>
 
           {/* Consists Of - Files Field */}

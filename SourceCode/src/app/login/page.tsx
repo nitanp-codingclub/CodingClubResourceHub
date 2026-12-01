@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   FileText,
   LockKeyhole,
   LogIn,
@@ -12,12 +13,35 @@ import { auth } from "@/auth";
 
 import styles from "./page.module.css";
 
-export default async function LoginPage() {
+function getAuthErrorMessage(rawError?: string | string[]): string | null {
+  const code = Array.isArray(rawError) ? rawError[0] : rawError;
+  if (!code) return null;
+
+  switch (code) {
+    case "AccessDenied":
+      return "Sign-in was denied. Only verified @student.nitandhra.ac.in Google accounts are permitted.";
+    case "OAuthSignin":
+    case "OAuthCallbackError":
+    case "OAuthAccountNotLinked":
+      return "Unable to complete Google sign-in. Please try again.";
+    default:
+      return "Authentication failed. Please sign in with your NIT Andhra Pradesh student account.";
+  }
+}
+
+type LoginPageProps = {
+  searchParams: Promise<{ error?: string | string[] }>;
+};
+
+export default async function LoginPage({ searchParams }: LoginPageProps) {
   const session = await auth();
 
   if (session?.user?.id) {
     redirect("/home");
   }
+
+  const resolvedSearchParams = await searchParams;
+  const authErrorMessage = getAuthErrorMessage(resolvedSearchParams?.error);
 
   return (
     <div className={styles.page}>
@@ -57,6 +81,18 @@ export default async function LoginPage() {
             Sign in to access curated notes, cheatsheets, and project resources
             shared by the Coding Club community.
           </p>
+
+          {authErrorMessage && (
+            <div className={styles.authError} role="alert">
+              <AlertCircle
+                aria-hidden="true"
+                className={styles.authErrorIcon}
+                size={16}
+                strokeWidth={1.8}
+              />
+              <span>{authErrorMessage}</span>
+            </div>
+          )}
 
           <form
             action={async () => {
@@ -127,6 +163,33 @@ export default async function LoginPage() {
             </a>{" "}
             for the Resource Hub.
           </p>
+        </section>
+
+        <section
+          aria-labelledby="community-guidelines-heading"
+          className={styles.guidelinesCard}
+          id="community-guidelines"
+        >
+          <h2
+            className={styles.guidelinesTitle}
+            id="community-guidelines-heading"
+          >
+            Community Guidelines
+          </h2>
+          <ul className={styles.guidelinesList}>
+            <li>
+              Share academic notes, practice sheets, and study references only
+              with fellow NIT Andhra Pradesh students.
+            </li>
+            <li>
+              Do not upload unauthorized copyrighted textbooks, active exam
+              materials, malware, or misleading external links.
+            </li>
+            <li>
+              Use clear titles and accurate topic tags, and credit original
+              authors where applicable.
+            </li>
+          </ul>
         </section>
 
         <p className={styles.copyright}>

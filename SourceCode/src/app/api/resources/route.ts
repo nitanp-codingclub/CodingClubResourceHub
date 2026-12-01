@@ -3,7 +3,11 @@ import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
+import {
+  checkRateLimit,
+  isModeratorEmail,
+  rateLimitResponse,
+} from "@/lib/rateLimit";
 import {
   deleteLocalFiles,
   FileValidationError,
@@ -287,28 +291,39 @@ export async function GET(request: Request) {
       },
     });
 
-    const formattedResources = resources.map((resource) => ({
-      id: resource.resource_id,
+    const canModerate = isModeratorEmail(session?.user?.email);
 
-      title: resource.title || resource.folders?.name || "Untitled resource",
-
-      author: resource.users.name,
-      authorAvatar: resource.users.avatar_url,
-
-      tags: resource.resource_tags.map((rt) => rt.tags.name),
-
-      fileTypes: resource.resource_files.map((file) =>
+    const formattedResources = resources.map((resource) => {
+      const fileTypes = resource.resource_files.map((file) =>
         getFriendlyFileType(file.file_type || "", file.file_name),
-      ),
+      );
+      if (fileTypes.length === 0 && resource._count.external_links > 0) {
+        fileTypes.push("link");
+      }
+      const isOwner = resource.uploaded_by === currentUserId;
 
-      filesCount: resource.resource_files.length,
-      linksCount: resource._count.external_links,
+      return {
+        id: resource.resource_id,
 
-      savedByCurrentUser: Boolean(resource.saved_resources?.length),
-      isOwner: resource.uploaded_by === currentUserId,
+        title: resource.title || resource.folders?.name || "Untitled resource",
 
-      createdAt: resource.created_at,
-    }));
+        author: resource.users.name,
+        authorAvatar: resource.users.avatar_url,
+
+        tags: resource.resource_tags.map((rt) => rt.tags.name),
+
+        fileTypes,
+
+        filesCount: resource.resource_files.length,
+        linksCount: resource._count.external_links,
+
+        savedByCurrentUser: Boolean(resource.saved_resources?.length),
+        isOwner,
+        canDelete: isOwner || canModerate,
+
+        createdAt: resource.created_at,
+      };
+    });
 
     return NextResponse.json(formattedResources);
   } catch (error) {

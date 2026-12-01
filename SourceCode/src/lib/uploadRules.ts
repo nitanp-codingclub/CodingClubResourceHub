@@ -1,3 +1,6 @@
+export const MAX_TITLE_LENGTH = 200;
+export const MAX_TAGS_COUNT = 20;
+export const MAX_TAG_LENGTH = 50;
 export const MAX_FILE_SIZE_MB = 30;
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 export const MAX_TOTAL_UPLOAD_MB = 60;

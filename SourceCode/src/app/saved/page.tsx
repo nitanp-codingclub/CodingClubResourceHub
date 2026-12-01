@@ -1,11 +1,11 @@
 import { requireAuthenticatedSession } from "@/lib/authGuard";
-import { fetchSavedResourcesFromDB } from "@/lib/queries";
+import { fetchResourcePageFromDB } from "@/lib/queries";
 
 import { SavedContent } from "./SavedContent";
 
 export default async function SavedPage() {
   await requireAuthenticatedSession();
-  const resources = await fetchSavedResourcesFromDB();
+  const { items: resources, hasMore } = await fetchResourcePageFromDB("saved");
 
-  return <SavedContent initialResources={resources} />;
+  return <SavedContent initialHasMore={hasMore} initialResources={resources} />;
 }

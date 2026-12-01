@@ -11,6 +11,7 @@ import { Breadcrumb } from "@/components/resources/Breadcrumb";
 import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialog";
 import { EditResourceModal } from "@/components/resources/EditResourceModal";
 import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
+import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { StarIcon } from "@/components/ui/Icons";
 import { updateResource } from "@/lib/api";
 import { useSavedResources } from "@/lib/saved-resources";
@@ -57,7 +58,13 @@ export function ResourceDetailContent({
   const handleResourceDeleted = useCallback(() => {
     router.push("/uploaded");
   }, [router]);
-  const { isDeleting, requestDelete, dialogProps } = useResourceDelete({
+  const {
+    isDeleting,
+    statusMessage,
+    dismissStatus,
+    requestDelete,
+    dialogProps,
+  } = useResourceDelete({
     onDeleted: handleResourceDeleted,
   });
 
@@ -165,6 +172,11 @@ export function ResourceDetailContent({
       <main className={styles.main}>
         <Breadcrumb
           items={[{ label: "Browse", href: "/browse" }, { label: title }]}
+        />
+
+        <ResourceStatusBanner
+          message={statusMessage}
+          onDismiss={dismissStatus}
         />
 
         {noticeMessage && (
