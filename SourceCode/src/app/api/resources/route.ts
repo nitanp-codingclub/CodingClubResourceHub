@@ -13,7 +13,7 @@ import {
 } from "@/lib/storage";
 import { resolveTagIds } from "@/lib/tags";
 import { normalizeSafeExternalUrl } from "@/lib/url";
-import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
+import { verifyExternalUrlsDetailed } from "@/lib/urlSafety";
 import { getFriendlyFileType } from "@/lib/utils";
 import {
   getFormFiles,
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const safeBrowsingCheck = await verifyExternalUrlsWithSafeBrowsing(
+    const safeBrowsingCheck = await verifyExternalUrlsDetailed(
       normalizedLinks,
       { allowUnverifiedOnOutage: true },
     );

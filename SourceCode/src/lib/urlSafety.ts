@@ -1,6 +1,10 @@
 const SAFE_BROWSING_TIMEOUT_MS = 5_000;
 
 export type ServerUrlCheckResult =
+  | { ok: true }
+  | { ok: false; status: number; error: string };
+
+export type DetailedUrlCheckResult =
   | {
       ok: true;
       verificationStatus: "safe" | "unverified";
@@ -14,10 +18,10 @@ export type ServerUrlCheckResult =
       error: string;
     };
 
-export async function verifyExternalUrlsWithSafeBrowsing(
+export async function verifyExternalUrlsDetailed(
   urls: string[],
   options: { allowUnverifiedOnOutage?: boolean } = {},
-): Promise<ServerUrlCheckResult> {
+): Promise<DetailedUrlCheckResult> {
   const { allowUnverifiedOnOutage = false } = options;
 
   if (urls.length === 0) {
@@ -40,7 +44,7 @@ export async function verifyExternalUrlsWithSafeBrowsing(
 
   const endpoint = `https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${encodeURIComponent(apiKey)}`;
 
-  const handleOutage = (status: number): ServerUrlCheckResult => {
+  const handleOutage = (status: number): DetailedUrlCheckResult => {
     if (allowUnverifiedOnOutage) {
       return {
         ok: true,
@@ -120,4 +124,16 @@ export async function verifyExternalUrlsWithSafeBrowsing(
       (error.name === "TimeoutError" || error.name === "AbortError");
     return handleOutage(isTimeout ? 504 : 502);
   }
+}
+
+export async function verifyExternalUrlsWithSafeBrowsing(
+  urls: string[],
+): Promise<ServerUrlCheckResult> {
+  const result = await verifyExternalUrlsDetailed(urls, {
+    allowUnverifiedOnOutage: false,
+  });
+  if (result.ok) {
+    return { ok: true };
+  }
+  return { ok: false, status: result.status, error: result.error };
 }

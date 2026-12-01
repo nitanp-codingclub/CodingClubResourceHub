@@ -16,7 +16,7 @@ import {
 } from "@/lib/storage";
 import { resolveTagIds } from "@/lib/tags";
 import { normalizeSafeExternalUrl } from "@/lib/url";
-import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
+import { verifyExternalUrlsDetailed } from "@/lib/urlSafety";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
 import {
   getFormFiles,
@@ -306,7 +306,7 @@ export async function PATCH(
       );
     }
 
-    const safeBrowsingCheck = await verifyExternalUrlsWithSafeBrowsing(
+    const safeBrowsingCheck = await verifyExternalUrlsDetailed(
       parsedLinks.map((l) => l.url),
       { allowUnverifiedOnOutage: true },
     );

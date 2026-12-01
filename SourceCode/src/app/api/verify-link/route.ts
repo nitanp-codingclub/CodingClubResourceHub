@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
-import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
+import { verifyExternalUrlsDetailed } from "@/lib/urlSafety";
 import { verifyLinkBodySchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await verifyExternalUrlsWithSafeBrowsing([parsedUrl.href], {
+    const result = await verifyExternalUrlsDetailed([parsedUrl.href], {
       allowUnverifiedOnOutage: false,
     });
 
