@@ -13,21 +13,19 @@ import { Navbar } from "@/components/layout/Navbar";
 import { FileTypeIcon } from "@/components/ui/Icons";
 import { createResource } from "@/lib/api";
 import { verifyLinkWithSafeBrowsing } from "@/lib/safeBrowsing";
+import {
+  ALLOWED_EXTENSION_NAMES,
+  ALLOWED_UPLOAD_EXTENSIONS,
+  MAX_FILE_SIZE_BYTES,
+  MAX_FILE_SIZE_MB,
+  MAX_FILES_PER_RESOURCE,
+  MAX_TOTAL_UPLOAD_BYTES,
+  MAX_TOTAL_UPLOAD_MB,
+} from "@/lib/uploadRules";
 import { formatFileSize } from "@/lib/utils";
 import styles from "./page.module.css";
 
-const ALLOWED_EXTENSIONS = [
-  "txt",
-  "pdf",
-  "doc",
-  "docx",
-  "ppt",
-  "pptx",
-  "xls",
-  "xlsx",
-  "csv",
-];
-const MAX_FILE_SIZE_MB = 25;
+const ALLOWED_EXTENSIONS = ALLOWED_EXTENSION_NAMES;
 
 type LinkEntry = {
   id: string;
@@ -116,11 +114,12 @@ export default function CreatePage() {
     const incoming = Array.from(fileList);
     const accepted: File[] = [];
     let rejectionReason: string | null = null;
+    let totalBytes = files.reduce((sum, item) => sum + item.size, 0);
 
     for (const file of incoming) {
       const ext = getExtension(file.name);
       const isAllowedType = ALLOWED_EXTENSIONS.includes(ext);
-      const isAllowedSize = file.size <= MAX_FILE_SIZE_MB * 1024 * 1024;
+      const isAllowedSize = file.size <= MAX_FILE_SIZE_BYTES;
 
       if (!isAllowedType) {
         rejectionReason = `"${file.name}" isn't a supported file type.`;
@@ -134,6 +133,15 @@ export default function CreatePage() {
         rejectionReason = `"${file.name}" is larger than ${MAX_FILE_SIZE_MB}MB.`;
         continue;
       }
+      if (files.length + accepted.length >= MAX_FILES_PER_RESOURCE) {
+        rejectionReason = `A resource can have at most ${MAX_FILES_PER_RESOURCE} files.`;
+        continue;
+      }
+      if (totalBytes + file.size > MAX_TOTAL_UPLOAD_BYTES) {
+        rejectionReason = `Total upload size cannot exceed ${MAX_TOTAL_UPLOAD_MB}MB.`;
+        continue;
+      }
+      totalBytes += file.size;
       accepted.push(file);
     }
 
@@ -431,11 +439,12 @@ export default function CreatePage() {
                 Upload File / Drag and Drop
               </span>
               <span className={styles.dropzoneHint}>
-                Text files, PDFs, Excel sheets, PPTs, DOCs — up to{" "}
-                {MAX_FILE_SIZE_MB}MB each
+                Documents, images, code, archives — up to {MAX_FILE_SIZE_MB}MB
+                each ({MAX_TOTAL_UPLOAD_MB}MB total)
               </span>
             </button>
             <input
+              accept={ALLOWED_UPLOAD_EXTENSIONS.join(",")}
               className={styles.hiddenInput}
               multiple
               onChange={handleFileInputChange}
@@ -530,7 +539,8 @@ export default function CreatePage() {
 
             <ul className={styles.helperList}>
               <li className={styles.helperItem}>
-                Allowed types: Text files / PDFs / Excel Sheets / PPTs / DOCs
+                Allowed types: Documents, Markdown, Images, Code, and Archives
+                (up to {MAX_FILE_SIZE_MB}MB each, {MAX_TOTAL_UPLOAD_MB}MB total)
               </li>
               <li className={styles.helperItem}>
                 Links are checked for safety before publishing

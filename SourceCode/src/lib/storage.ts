@@ -5,16 +5,21 @@ import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { finished } from "node:stream/promises";
 
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  MAX_FILE_SIZE_BYTES,
+  MAX_FILES_PER_RESOURCE,
+  MAX_TOTAL_UPLOAD_BYTES,
+} from "./uploadRules";
+
+export { MAX_FILE_SIZE_BYTES, MAX_FILES_PER_RESOURCE, MAX_TOTAL_UPLOAD_BYTES };
+
 export class FileValidationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "FileValidationError";
   }
 }
-
-export const MAX_FILE_SIZE_BYTES = 30 * 1024 * 1024;
-export const MAX_TOTAL_UPLOAD_BYTES = 60 * 1024 * 1024;
-export const MAX_FILES_PER_RESOURCE = 20;
 
 export function validateUploadBatch(
   files: File[],
@@ -44,45 +49,7 @@ export function validateUploadBatch(
   }
 }
 
-const ALLOWED_EXTENSIONS = new Set([
-  ".pdf",
-  ".txt",
-  ".md",
-  ".csv",
-  ".json",
-  ".yaml",
-  ".yml",
-  ".doc",
-  ".docx",
-  ".ppt",
-  ".pptx",
-  ".xls",
-  ".xlsx",
-  ".odt",
-  ".ods",
-  ".odp",
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".gif",
-  ".webp",
-  ".zip",
-  ".tar",
-  ".gz",
-  ".py",
-  ".c",
-  ".cpp",
-  ".h",
-  ".hpp",
-  ".java",
-  ".ts",
-  ".tsx",
-  ".css",
-  ".sql",
-  ".ipynb",
-  ".rs",
-  ".go",
-]);
+const ALLOWED_EXTENSIONS = new Set<string>(ALLOWED_UPLOAD_EXTENSIONS);
 
 const TEXT_EXTENSIONS = new Set([
   ".txt",

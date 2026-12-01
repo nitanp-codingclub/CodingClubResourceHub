@@ -12,6 +12,16 @@ import {
 } from "react";
 
 import { FileTypeIcon } from "@/components/ui/Icons";
+import { verifyLinkWithSafeBrowsing } from "@/lib/safeBrowsing";
+import {
+  ALLOWED_EXTENSION_NAMES,
+  ALLOWED_UPLOAD_EXTENSIONS,
+  MAX_FILE_SIZE_BYTES,
+  MAX_FILE_SIZE_MB,
+  MAX_FILES_PER_RESOURCE,
+  MAX_TOTAL_UPLOAD_BYTES,
+  MAX_TOTAL_UPLOAD_MB,
+} from "@/lib/uploadRules";
 import {
   formatFileSize,
   getFriendlyFileType,
@@ -21,18 +31,7 @@ import type { ResourceExternalLink, ResourceFile } from "@/types/resource";
 
 import styles from "./EditResourceModal.module.css";
 
-const ALLOWED_EXTENSIONS = [
-  "txt",
-  "pdf",
-  "doc",
-  "docx",
-  "ppt",
-  "pptx",
-  "xls",
-  "xlsx",
-  "csv",
-];
-const MAX_FILE_SIZE_MB = 25;
+const ALLOWED_EXTENSIONS = ALLOWED_EXTENSION_NAMES;
 
 function getExtension(fileName: string) {
   const parts = fileName.split(".");
@@ -86,6 +85,7 @@ export function EditResourceModal({
   const [linkError, setLinkError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isVerifyingLink, setIsVerifyingLink] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -117,6 +117,7 @@ export function EditResourceModal({
       setLinkError(null);
       setSubmitError(null);
       setIsSaving(false);
+      setIsVerifyingLink(false);
     } else {
       revokeAllBlobUrls();
     }
@@ -138,7 +139,7 @@ export function EditResourceModal({
     if (!isOpen) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !isSaving) {
         onClose();
       }
     }
@@ -156,7 +157,7 @@ export function EditResourceModal({
       window.removeEventListener("keydown", handleKeyDown);
       clearTimeout(timer);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, isSaving, onClose]);
 
   if (!isOpen) return null;
 
@@ -195,11 +196,15 @@ export function EditResourceModal({
     const incoming = Array.from(fileList);
     const accepted: ResourceFile[] = [];
     let rejectionReason: string | null = null;
+    let newUploadBytes = files.reduce(
+      (sum, item) => sum + (item.fileObject ? item.fileObject.size : 0),
+      0,
+    );
 
     for (const file of incoming) {
       const ext = getExtension(file.name);
       const isAllowedType = ALLOWED_EXTENSIONS.includes(ext);
-      const isAllowedSize = file.size <= MAX_FILE_SIZE_MB * 1024 * 1024;
+      const isAllowedSize = file.size <= MAX_FILE_SIZE_BYTES;
 
       if (!isAllowedType) {
         rejectionReason = `"${file.name}" isn't a supported file type.`;
@@ -213,7 +218,16 @@ export function EditResourceModal({
         rejectionReason = `"${file.name}" is larger than ${MAX_FILE_SIZE_MB}MB.`;
         continue;
       }
+      if (files.length + accepted.length >= MAX_FILES_PER_RESOURCE) {
+        rejectionReason = `A resource can have at most ${MAX_FILES_PER_RESOURCE} files.`;
+        continue;
+      }
+      if (newUploadBytes + file.size > MAX_TOTAL_UPLOAD_BYTES) {
+        rejectionReason = `Total new upload size cannot exceed ${MAX_TOTAL_UPLOAD_MB}MB.`;
+        continue;
+      }
 
+      newUploadBytes += file.size;
       const friendlyType = getFriendlyFileType(file.type || ext, file.name);
       const resourceType = toResourceFileType(friendlyType);
       const objectUrl = URL.createObjectURL(file);
@@ -262,12 +276,22 @@ export function EditResourceModal({
   }
 
   // --- Link handlers ---
-  function addLink() {
+  async function addLink() {
     const value = linkDraft.trim();
-    if (!value) return;
+    if (!value || isVerifyingLink || isSaving) return;
 
     if (!isValidUrl(value)) {
       setLinkError("Enter a full URL, e.g. https://example.com");
+      return;
+    }
+
+    setLinkError(null);
+    setIsVerifyingLink(true);
+    const safety = await verifyLinkWithSafeBrowsing(value);
+    setIsVerifyingLink(false);
+
+    if (!safety.safe) {
+      setLinkError(safety.error ?? "This URL could not be verified as safe.");
       return;
     }
 
@@ -286,7 +310,7 @@ export function EditResourceModal({
   // --- Submit handler ---
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (isSaving) return;
+    if (isSaving || isVerifyingLink) return;
     setSubmitError(null);
 
     const trimmedTitle = title.trim();
@@ -296,7 +320,13 @@ export function EditResourceModal({
       return;
     }
 
-    if (files.length === 0 && links.length === 0) {
+    const pendingLink = linkDraft.trim();
+    if (pendingLink && !isValidUrl(pendingLink)) {
+      setLinkError("Enter a full URL, e.g. https://example.com");
+      return;
+    }
+
+    if (files.length === 0 && links.length === 0 && !pendingLink) {
       setFileError(
         "A resource must contain at least one file or external link.",
       );
@@ -313,10 +343,17 @@ export function EditResourceModal({
       finalTags.push(pendingTag);
     }
 
-    // Commit any uncommitted link draft if valid
+    setIsSaving(true);
+
+    // Verify and commit any uncommitted link draft
     const finalLinks = [...links];
-    const pendingLink = linkDraft.trim();
-    if (pendingLink && isValidUrl(pendingLink)) {
+    if (pendingLink) {
+      const safety = await verifyLinkWithSafeBrowsing(pendingLink);
+      if (!safety.safe) {
+        setIsSaving(false);
+        setLinkError(safety.error ?? "This URL could not be verified as safe.");
+        return;
+      }
       finalLinks.push({
         id: crypto.randomUUID(),
         title: pendingLink,
@@ -324,7 +361,6 @@ export function EditResourceModal({
       });
     }
 
-    setIsSaving(true);
     const result = await onSave(trimmedTitle, finalTags, files, finalLinks);
     setIsSaving(false);
 
@@ -341,10 +377,10 @@ export function EditResourceModal({
       aria-modal="true"
       className={styles.overlay}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isSaving) onClose();
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
+        if (e.key === "Escape" && !isSaving) onClose();
       }}
       role="dialog"
     >
@@ -359,6 +395,7 @@ export function EditResourceModal({
           <button
             aria-label="Close edit dialog"
             className={styles.closeButton}
+            disabled={isSaving}
             onClick={onClose}
             type="button"
           >
@@ -482,11 +519,12 @@ export function EditResourceModal({
                 Upload New File(s) / Drag and Drop
               </span>
               <span className={styles.dropzoneHint}>
-                PDFs, Word docs, Excel sheets, PPTs, text — up to{" "}
-                {MAX_FILE_SIZE_MB}MB each
+                Documents, images, code, archives — up to {MAX_FILE_SIZE_MB}MB
+                each ({MAX_TOTAL_UPLOAD_MB}MB total)
               </span>
             </button>
             <input
+              accept={ALLOWED_UPLOAD_EXTENSIONS.join(",")}
               className={styles.hiddenInput}
               multiple
               onChange={handleFileInputChange}
@@ -548,11 +586,11 @@ export function EditResourceModal({
               />
               <button
                 className={styles.linkAddButton}
-                disabled={!linkDraft.trim()}
+                disabled={!linkDraft.trim() || isVerifyingLink || isSaving}
                 onClick={addLink}
                 type="button"
               >
-                Add Link
+                {isVerifyingLink ? "Verifying..." : "Add Link"}
               </button>
             </div>
             {linkError && <p className={styles.error}>{linkError}</p>}
