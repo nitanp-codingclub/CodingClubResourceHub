@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 
 const ALLOWED_EMAIL_DOMAINS = new Set(["student.nitandhra.ac.in"]);
 
-function parseAllowedEmail(
+export function parseAllowedEmail(
   rawEmail?: string | null,
 ): { email: string; rollNumber: string } | null {
   const email = (rawEmail ?? "").trim().toLowerCase();

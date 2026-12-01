@@ -83,8 +83,9 @@ export default async function LoginPage() {
               size={15}
               strokeWidth={1.6}
             />
-            NIT-AP institute email required (
-            <span className={styles.emailDomain}>@nitandhra.ac.in</span>)
+            NIT-AP student email required (
+            <span className={styles.emailDomain}>@student.nitandhra.ac.in</span>
+            )
           </p>
 
           <div className={styles.sectionLabelRow}>Platform features</div>
