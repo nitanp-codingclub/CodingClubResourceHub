@@ -1,7 +1,10 @@
+import { unlink } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { GET as getFile } from "@/app/api/files/[fileId]/route";
 import { GET as downloadResourceZip } from "@/app/api/resources/[id]/download/route";
 import { GET as getResourceById } from "@/app/api/resources/[id]/route";
+import { db } from "@/lib/db";
+import { resolveStoredFilePath } from "@/lib/storage";
 import { authenticateAsNewUser } from "../helpers/auth";
 import { createResourceViaApi, makePdfFile } from "../helpers/resources";
 
@@ -37,66 +40,119 @@ function parseStoredZip(zipBuffer: Buffer): ParsedZipEntry[] {
   }
 
   const entries: ParsedZipEntry[] = [];
-  let offset = 0;
-
-  for (let i = 0; i < totalEntries; i += 1) {
-    if (zipBuffer.readUInt32LE(offset) !== 0x04034b50) {
-      throw new Error(
-        `Invalid local file header signature at offset ${offset}`,
-      );
-    }
-
-    const method = zipBuffer.readUInt16LE(offset + 8);
-    if (method !== 0) {
-      throw new Error(`Expected stored compression (0), got ${method}`);
-    }
-
-    const crc = zipBuffer.readUInt32LE(offset + 14);
-    const compressedSize = zipBuffer.readUInt32LE(offset + 18);
-    const uncompressedSize = zipBuffer.readUInt32LE(offset + 22);
-    if (compressedSize !== uncompressedSize) {
-      throw new Error("Mismatched stored entry size in ZIP local header.");
-    }
-
-    const nameLen = zipBuffer.readUInt16LE(offset + 26);
-    const extraLen = zipBuffer.readUInt16LE(offset + 28);
-    const name = zipBuffer
-      .subarray(offset + 30, offset + 30 + nameLen)
-      .toString("utf8");
-    const dataStart = offset + 30 + nameLen + extraLen;
-    const data = zipBuffer.subarray(dataStart, dataStart + compressedSize);
-
-    if (computeCrc32(data) !== crc) {
-      throw new Error(`CRC-32 mismatch for ZIP entry "${name}"`);
-    }
-
-    entries.push({ name, crc, data });
-    offset = dataStart + compressedSize;
-  }
-
-  if (offset !== centralOffset) {
-    throw new Error("Local ZIP entries did not align with central directory.");
-  }
-
   let cdOffset = centralOffset;
+  let expectedLocalOffset = 0;
+
   for (let i = 0; i < totalEntries; i += 1) {
     if (zipBuffer.readUInt32LE(cdOffset) !== 0x02014b50) {
       throw new Error(
         `Invalid central directory signature at offset ${cdOffset}`,
       );
     }
+
+    const flags = zipBuffer.readUInt16LE(cdOffset + 8);
+    const method = zipBuffer.readUInt16LE(cdOffset + 10);
+    if (method !== 0) {
+      throw new Error(`Expected stored compression (0), got ${method}`);
+    }
+
+    const crc = zipBuffer.readUInt32LE(cdOffset + 16);
+    const compressedSize = zipBuffer.readUInt32LE(cdOffset + 20);
+    const uncompressedSize = zipBuffer.readUInt32LE(cdOffset + 24);
+    if (compressedSize !== uncompressedSize) {
+      throw new Error("Mismatched stored entry size in central directory.");
+    }
+
     const cdNameLen = zipBuffer.readUInt16LE(cdOffset + 28);
     const cdExtraLen = zipBuffer.readUInt16LE(cdOffset + 30);
     const cdCommentLen = zipBuffer.readUInt16LE(cdOffset + 32);
-    const cdName = zipBuffer
+    const localOffset = zipBuffer.readUInt32LE(cdOffset + 42);
+    const name = zipBuffer
       .subarray(cdOffset + 46, cdOffset + 46 + cdNameLen)
       .toString("utf8");
-    if (cdName !== entries[i]?.name) {
+
+    if (localOffset !== expectedLocalOffset) {
       throw new Error(
-        `Central directory filename "${cdName}" did not match local entry "${entries[i]?.name}"`,
+        `Expected local header for "${name}" at ${expectedLocalOffset}, got ${localOffset}`,
       );
     }
+    if (zipBuffer.readUInt32LE(localOffset) !== 0x04034b50) {
+      throw new Error(
+        `Invalid local file header signature at offset ${localOffset}`,
+      );
+    }
+
+    const localFlags = zipBuffer.readUInt16LE(localOffset + 6);
+    if (localFlags !== flags) {
+      throw new Error(
+        `Local flags (0x${localFlags.toString(16)}) differed from central flags (0x${flags.toString(16)})`,
+      );
+    }
+
+    const localNameLen = zipBuffer.readUInt16LE(localOffset + 26);
+    const localExtraLen = zipBuffer.readUInt16LE(localOffset + 28);
+    const localName = zipBuffer
+      .subarray(localOffset + 30, localOffset + 30 + localNameLen)
+      .toString("utf8");
+    if (localName !== name) {
+      throw new Error(
+        `Local filename "${localName}" did not match central directory "${name}"`,
+      );
+    }
+
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const data = zipBuffer.subarray(dataStart, dataStart + compressedSize);
+    const usesDataDescriptor = (flags & 0x0008) !== 0;
+
+    if (usesDataDescriptor) {
+      if (
+        zipBuffer.readUInt32LE(localOffset + 14) !== 0 ||
+        zipBuffer.readUInt32LE(localOffset + 18) !== 0 ||
+        zipBuffer.readUInt32LE(localOffset + 22) !== 0
+      ) {
+        throw new Error(
+          `Expected zeroed local CRC/sizes when data descriptor is enabled for "${name}"`,
+        );
+      }
+
+      const descOffset = dataStart + compressedSize;
+      if (zipBuffer.readUInt32LE(descOffset) !== 0x08074b50) {
+        throw new Error(
+          `Missing data descriptor signature at offset ${descOffset}`,
+        );
+      }
+      if (
+        zipBuffer.readUInt32LE(descOffset + 4) !== crc ||
+        zipBuffer.readUInt32LE(descOffset + 8) !== compressedSize ||
+        zipBuffer.readUInt32LE(descOffset + 12) !== uncompressedSize
+      ) {
+        throw new Error(`Data descriptor mismatch for ZIP entry "${name}"`);
+      }
+      expectedLocalOffset = descOffset + 16;
+    } else {
+      if (
+        zipBuffer.readUInt32LE(localOffset + 14) !== crc ||
+        zipBuffer.readUInt32LE(localOffset + 18) !== compressedSize ||
+        zipBuffer.readUInt32LE(localOffset + 22) !== uncompressedSize
+      ) {
+        throw new Error(`Local header metadata mismatch for "${name}"`);
+      }
+      expectedLocalOffset = dataStart + compressedSize;
+    }
+
+    if (computeCrc32(data) !== crc) {
+      throw new Error(`CRC-32 mismatch for ZIP entry "${name}"`);
+    }
+
+    entries.push({ name, crc, data });
     cdOffset += 46 + cdNameLen + cdExtraLen + cdCommentLen;
+  }
+
+  if (expectedLocalOffset !== centralOffset) {
+    throw new Error("Local ZIP entries did not align with central directory.");
+  }
+  if (cdOffset !== eocdOffset) {
+    throw new Error("Central directory entries did not align with EOCD.");
   }
 
   return entries;
@@ -176,6 +232,11 @@ describe("Step 7: single-file download and ZIP bundle download", () => {
     const pyBytes = Buffer.from("print('bfs')\n", "utf8");
     const noteOneBytes = Buffer.from("First notes file\n", "utf8");
     const noteTwoBytes = Buffer.from("Second notes file\n", "utf8");
+    // >128 KB payload to exercise multi-chunk streaming CRC-32 calculation.
+    const largeTextBytes = Buffer.from(
+      "0123456789abcdef\n".repeat(9_000),
+      "utf8",
+    );
 
     const resourceId = await createResourceViaApi({
       title: "Graph Theory Week 3",
@@ -185,6 +246,7 @@ describe("Step 7: single-file download and ZIP bundle download", () => {
         new File([pyBytes], "bfs.py", { type: "text/x-python" }),
         new File([noteOneBytes], "notes.txt", { type: "text/plain" }),
         new File([noteTwoBytes], "notes.txt", { type: "text/plain" }),
+        new File([largeTextBytes], "large-dataset.txt", { type: "text/plain" }),
       ],
     });
 
@@ -205,15 +267,16 @@ describe("Step 7: single-file download and ZIP bundle download", () => {
     const zipBuffer = Buffer.from(await zipResponse.arrayBuffer());
     const entries = parseStoredZip(zipBuffer);
 
-    expect(entries).toHaveLength(4);
+    expect(entries).toHaveLength(5);
     const byName = new Map(entries.map((entry) => [entry.name, entry.data]));
     expect(byName.get("graphs.pdf")).toEqual(pdfBytes);
     expect(byName.get("bfs.py")).toEqual(pyBytes);
     expect(byName.get("notes.txt")).toEqual(noteOneBytes);
     expect(byName.get("notes (2).txt")).toEqual(noteTwoBytes);
+    expect(byName.get("large-dataset.txt")).toEqual(largeTextBytes);
   });
 
-  it("returns 400 for malformed IDs and 404 when a resource has no files or does not exist", async () => {
+  it("returns 400 for malformed IDs and 404 when a resource has no files, missing disk files, or does not exist", async () => {
     await authenticateAsNewUser();
 
     const invalidResponse = await downloadResourceZip(
@@ -238,5 +301,30 @@ describe("Step 7: single-file download and ZIP bundle download", () => {
       { params: Promise.resolve({ id: linkOnlyId }) },
     );
     expect(noFilesResponse.status).toBe(404);
+
+    const partialResourceId = await createResourceViaApi({
+      title: "Partially Missing Bundle",
+      files: [
+        makePdfFile("present.pdf", "%PDF-1.4\n% present\n"),
+        new File(["missing soon"], "missing.txt", { type: "text/plain" }),
+      ],
+    });
+    const dbFiles = await db.resource_files.findMany({
+      where: { resource_id: partialResourceId },
+    });
+    const missingRecord = dbFiles.find((f) => f.file_name === "missing.txt");
+    expect(missingRecord).toBeDefined();
+    await unlink(resolveStoredFilePath(missingRecord?.storage_key ?? ""));
+
+    const missingDiskResponse = await downloadResourceZip(
+      new Request(
+        `http://localhost:3000/api/resources/${partialResourceId}/download`,
+      ),
+      { params: Promise.resolve({ id: partialResourceId }) },
+    );
+    expect(missingDiskResponse.status).toBe(404);
+    expect(await missingDiskResponse.json()).toMatchObject({
+      missingFiles: ["missing.txt"],
+    });
   });
 });
