@@ -1,10 +1,13 @@
-import { readFile } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { resolveStoredFilePath } from "@/lib/storage";
+
+export const runtime = "nodejs";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,25 +62,46 @@ export async function GET(
     }
 
     const diskPath = resolveStoredFilePath(fileRecord.storage_key);
-    const data = await readFile(diskPath);
+    const fileHandle = await open(diskPath, "r");
+    let webStream: ReadableStream<Uint8Array>;
+    let fileSize: number;
+
+    try {
+      const fileStat = await fileHandle.stat();
+      if (!fileStat.isFile()) {
+        await fileHandle.close();
+        return NextResponse.json({ error: "File not found" }, { status: 404 });
+      }
+      fileSize = fileStat.size;
+      webStream = Readable.toWeb(
+        fileHandle.createReadStream(),
+      ) as unknown as ReadableStream<Uint8Array>;
+    } catch (streamError) {
+      await fileHandle.close().catch(() => {});
+      throw streamError;
+    }
 
     const ext = path.extname(fileRecord.file_name).toLowerCase();
     const inlineMime = INLINE_SAFE_MIME[ext];
     const contentType = inlineMime ?? "application/octet-stream";
     const disposition = inlineMime ? "inline" : "attachment";
 
-    return new NextResponse(new Uint8Array(data), {
-      headers: {
-        "Content-Type": contentType,
-        "Content-Length": String(data.length),
-        "Content-Disposition": encodeContentDisposition(
-          disposition,
-          fileRecord.file_name,
-        ),
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, no-store",
-      },
-    });
+    const headers: Record<string, string> = {
+      "Content-Type": contentType,
+      "Content-Length": String(fileSize),
+      "Content-Disposition": encodeContentDisposition(
+        disposition,
+        fileRecord.file_name,
+      ),
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
+    };
+
+    if (disposition === "inline") {
+      headers["Content-Security-Policy"] = "sandbox";
+    }
+
+    return new NextResponse(webStream, { headers });
   } catch (error) {
     console.error("Authenticated file read error:", error);
     return NextResponse.json({ error: "File not found" }, { status: 404 });

@@ -111,6 +111,7 @@ describe("Step 6: authenticated inline file serving", () => {
     expect(response.headers.get("Content-Type")).toBe(expectedContentType);
     expect(response.headers.get("Content-Length")).toBe(String(bytes.length));
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Content-Security-Policy")).toBe("sandbox");
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
 
     const disposition = response.headers.get("Content-Disposition") ?? "";
