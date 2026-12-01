@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireAuthenticatedSession } from "@/lib/authGuard";
 import { fetchResourceByIdFromDB, recordRecentView } from "@/lib/queries";
+import { isModeratorEmail } from "@/lib/rateLimit";
 import { ResourceDetailContent } from "./ResourceDetailContent";
 
 type ResourcePageProps = {
@@ -17,13 +18,20 @@ export default async function ResourcePage({ params }: ResourcePageProps) {
 
   if (!resource) notFound();
 
-  void recordRecentView(userId, id);
+  await recordRecentView(userId, id);
 
   const isOwner = Boolean(
     userId &&
       ((resource.uploaderId && resource.uploaderId === userId) ||
         (resource.uploader?.id && resource.uploader.id === userId)),
   );
+  const canModerate = isModeratorEmail(session.user?.email);
 
-  return <ResourceDetailContent isOwner={isOwner} resource={resource} />;
+  return (
+    <ResourceDetailContent
+      canModerate={canModerate}
+      isOwner={isOwner}
+      resource={resource}
+    />
+  );
 }

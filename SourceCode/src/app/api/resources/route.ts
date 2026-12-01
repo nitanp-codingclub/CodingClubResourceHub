@@ -11,6 +11,7 @@ import {
   saveFileLocally,
   validateUploadBatch,
 } from "@/lib/storage";
+import { resolveTagIds } from "@/lib/tags";
 import { normalizeSafeExternalUrl } from "@/lib/url";
 import { verifyExternalUrlsWithSafeBrowsing } from "@/lib/urlSafety";
 import { getFriendlyFileType } from "@/lib/utils";
@@ -133,21 +134,7 @@ export async function POST(request: Request) {
             },
           });
 
-          const tagConnections = await Promise.all(
-            uniqueTagNames.map(async (tagName) => {
-              const tag = await tx.tags.upsert({
-                where: {
-                  name: tagName,
-                },
-                update: {},
-                create: {
-                  name: tagName,
-                },
-              });
-
-              return tag.tag_id;
-            }),
-          );
+          const tagConnections = await resolveTagIds(tx, uniqueTagNames);
 
           const resourceId = randomUUID();
           await tx.resources.create({

@@ -29,10 +29,13 @@ import styles from "./page.module.css";
 export function ResourceDetailContent({
   resource,
   isOwner = false,
+  canModerate = false,
 }: {
   resource: ResourceDetail;
   isOwner?: boolean;
+  canModerate?: boolean;
 }) {
+  const canManage = isOwner || canModerate;
   const router = useRouter();
   const [title, setTitle] = useState(resource.title);
   const [tags, setTags] = useState(resource.tags ?? []);
@@ -307,7 +310,7 @@ export function ResourceDetailContent({
                   <StarIcon active={isSaved} />
                   {isSaved ? "Saved" : "Save"}
                 </button>
-                {isOwner && (
+                {canManage && (
                   <>
                     <button
                       className={styles.secondaryAction}
@@ -358,9 +361,9 @@ export function ResourceDetailContent({
 
       <Footer />
 
-      {isOwner && <DeleteResourceDialog {...dialogProps} />}
+      {canManage && <DeleteResourceDialog {...dialogProps} />}
 
-      {isOwner && (
+      {canManage && (
         <EditResourceModal
           initialFiles={files}
           initialLinks={links}

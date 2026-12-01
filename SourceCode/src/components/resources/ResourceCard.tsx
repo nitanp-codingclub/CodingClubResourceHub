@@ -26,12 +26,13 @@ export function ResourceCard({
   tags,
   savedByCurrentUser,
   isOwner,
+  canDelete,
   onToggleSave,
   onDelete,
   isDeleting = false,
 }: ResourceCardProps) {
   const uniqueFileTypes = Array.from(new Set(fileTypes));
-  const showDelete = Boolean(isOwner && onDelete);
+  const showDelete = Boolean((isOwner || canDelete) && onDelete);
 
   return (
     <article className={styles.card}>

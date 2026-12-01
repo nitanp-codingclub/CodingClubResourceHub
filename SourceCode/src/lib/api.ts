@@ -96,21 +96,6 @@ export async function fetchRecentlyViewedResources(): Promise<
   return await response.json();
 }
 
-// GET /api/resources/search?q=...
-export async function searchResources(
-  query: string,
-): Promise<ResourceSummary[]> {
-  if (!query.trim()) return [];
-  const response = await fetch(
-    `/api/resources/search?q=${encodeURIComponent(query)}`,
-    { cache: "no-store" },
-  );
-  if (!response.ok) {
-    throw new Error(`Search request failed (status ${response.status})`);
-  }
-  return await response.json();
-}
-
 // GET /api/resources/:id (for client-side callers; Server Components use fetchResourceByIdFromDB)
 export async function fetchResourceById(
   id: string,

@@ -29,6 +29,10 @@
 /* Root document transition constraints */
 :root {
   --ease-standard: cubic-bezier(0.4, 0.2, 0, 1);
+  --font-geist-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-geist-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 /* Ensure the transition root doesn't constrain the geometry */

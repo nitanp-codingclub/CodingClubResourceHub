@@ -6,6 +6,7 @@
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { isModeratorEmail } from "@/lib/rateLimit";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
 import { MAX_PAGE_LIMIT } from "@/lib/validation";
 import type { ResourceDetail, ResourceSummary } from "@/types/resource";
@@ -47,7 +48,11 @@ type DbResourceRow = {
 function formatResource(
   resource: DbResourceRow,
   currentUserId?: string,
+  canModerate = false,
 ): ResourceSummary {
+  const isOwner = Boolean(
+    currentUserId && resource.uploaded_by === currentUserId,
+  );
   return {
     id: resource.resource_id,
     title: resource.title || resource.folders?.name || "Untitled resource",
@@ -59,7 +64,8 @@ function formatResource(
     savedByCurrentUser: currentUserId
       ? Boolean(resource.saved_resources?.length)
       : false,
-    isOwner: Boolean(currentUserId && resource.uploaded_by === currentUserId),
+    isOwner,
+    canDelete: isOwner || Boolean(currentUserId && canModerate),
   };
 }
 
@@ -73,6 +79,7 @@ export async function fetchAllResourcesFromDB(
 ): Promise<ResourceSummary[]> {
   const session = await auth();
   const currentUserId = session?.user?.id;
+  const canModerate = isModeratorEmail(session?.user?.email);
   const { take, skip } = normalizePagination(pagination);
 
   const resources = await db.resources.findMany({
@@ -96,7 +103,7 @@ export async function fetchAllResourcesFromDB(
     orderBy: { created_at: "desc" },
   });
 
-  return resources.map((r) => formatResource(r, currentUserId));
+  return resources.map((r) => formatResource(r, currentUserId, canModerate));
 }
 
 // ---------------------------------------------------------------------------
@@ -109,6 +116,7 @@ export async function fetchSavedResourcesFromDB(
 ): Promise<ResourceSummary[]> {
   const session = await auth();
   const currentUserId = session?.user?.id;
+  const canModerate = isModeratorEmail(session?.user?.email);
 
   if (!currentUserId) return [];
 
@@ -147,6 +155,7 @@ export async function fetchSavedResourcesFromDB(
         saved_resources: [{ user_id: currentUserId }],
       },
       currentUserId,
+      canModerate,
     ),
   );
 }
@@ -156,6 +165,7 @@ export async function fetchRecentlyViewedResourcesFromDB(
 ): Promise<ResourceSummary[]> {
   const session = await auth();
   const currentUserId = session?.user?.id;
+  const canModerate = isModeratorEmail(session?.user?.email);
 
   if (!currentUserId) return [];
 
@@ -198,6 +208,7 @@ export async function fetchRecentlyViewedResourcesFromDB(
         saved_resources: r.saved_resources,
       },
       currentUserId,
+      canModerate,
     ),
   );
 }
@@ -233,6 +244,7 @@ export async function fetchUploadedResources(
 ): Promise<ResourceSummary[]> {
   const session = await auth();
   const currentUserId = session?.user?.id;
+  const canModerate = isModeratorEmail(session?.user?.email);
 
   if (!currentUserId) return [];
 
@@ -271,6 +283,7 @@ export async function fetchUploadedResources(
         saved_resources: r.saved_resources,
       },
       currentUserId,
+      canModerate,
     ),
   );
 }
