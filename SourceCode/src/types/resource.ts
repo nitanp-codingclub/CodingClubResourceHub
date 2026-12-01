@@ -34,6 +34,7 @@ export type ResourceSummary = {
   tags: string[];
   savedByCurrentUser?: boolean;
   isOwner?: boolean;
+  canDelete?: boolean;
 };
 
 export type ResourceFile = {

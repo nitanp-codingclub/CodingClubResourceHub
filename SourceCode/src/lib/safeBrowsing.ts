@@ -1,5 +1,6 @@
 export type VerifyLinkResult = {
   safe: boolean;
+  outage?: boolean;
   message?: string;
   error?: string;
 };
@@ -63,6 +64,18 @@ export async function verifyLinkWithSafeBrowsing(
           data?.error || "Invalid URL. Please check the URL and try again.",
       };
     }
+
+    const data = await response.json().catch(() => null);
+    if (data?.outage) {
+      return {
+        safe: false,
+        outage: true,
+        error:
+          data?.error ||
+          "Safe Browsing is temporarily unavailable. You can still attach this link as unverified.",
+      };
+    }
+
     return {
       safe: false,
       error: "Unable to verify URL. Please try again later.",

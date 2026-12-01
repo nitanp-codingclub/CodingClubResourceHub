@@ -1,6 +1,18 @@
 import crypto from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { createWriteStream } from "node:fs";
+import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
+import { finished } from "node:stream/promises";
+
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  MAX_FILE_SIZE_BYTES,
+  MAX_FILES_PER_RESOURCE,
+  MAX_TOTAL_UPLOAD_BYTES,
+} from "./uploadRules";
+
+export { MAX_FILE_SIZE_BYTES, MAX_FILES_PER_RESOURCE, MAX_TOTAL_UPLOAD_BYTES };
 
 export class FileValidationError extends Error {
   constructor(message: string) {
@@ -8,10 +20,6 @@ export class FileValidationError extends Error {
     this.name = "FileValidationError";
   }
 }
-
-export const MAX_FILE_SIZE_BYTES = 30 * 1024 * 1024;
-export const MAX_TOTAL_UPLOAD_BYTES = 60 * 1024 * 1024;
-export const MAX_FILES_PER_RESOURCE = 20;
 
 export function validateUploadBatch(
   files: File[],
@@ -41,45 +49,7 @@ export function validateUploadBatch(
   }
 }
 
-const ALLOWED_EXTENSIONS = new Set([
-  ".pdf",
-  ".txt",
-  ".md",
-  ".csv",
-  ".json",
-  ".yaml",
-  ".yml",
-  ".doc",
-  ".docx",
-  ".ppt",
-  ".pptx",
-  ".xls",
-  ".xlsx",
-  ".odt",
-  ".ods",
-  ".odp",
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".gif",
-  ".webp",
-  ".zip",
-  ".tar",
-  ".gz",
-  ".py",
-  ".c",
-  ".cpp",
-  ".h",
-  ".hpp",
-  ".java",
-  ".ts",
-  ".tsx",
-  ".css",
-  ".sql",
-  ".ipynb",
-  ".rs",
-  ".go",
-]);
+const ALLOWED_EXTENSIONS = new Set<string>(ALLOWED_UPLOAD_EXTENSIONS);
 
 const TEXT_EXTENSIONS = new Set([
   ".txt",
@@ -103,44 +73,46 @@ const TEXT_EXTENSIONS = new Set([
   ".go",
 ]);
 
+const HEADER_PROBE_BYTES = 512;
+
 function hasPrefix(buf: Buffer, bytes: number[], offset = 0): boolean {
   if (buf.length < offset + bytes.length) return false;
   return bytes.every((b, idx) => buf[offset + idx] === b);
 }
 
-function validateFileContent(ext: string, buffer: Buffer): void {
+function validateFileHeader(ext: string, header: Buffer): void {
   if (ext === ".pdf") {
-    if (!hasPrefix(buffer, [0x25, 0x50, 0x44, 0x46, 0x2d])) {
+    if (!hasPrefix(header, [0x25, 0x50, 0x44, 0x46, 0x2d])) {
       throw new FileValidationError("Invalid PDF file signature.");
     }
     return;
   }
 
   if (ext === ".png") {
-    if (!hasPrefix(buffer, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    if (!hasPrefix(header, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
       throw new FileValidationError("Invalid PNG file signature.");
     }
     return;
   }
 
   if (ext === ".jpg" || ext === ".jpeg") {
-    if (!hasPrefix(buffer, [0xff, 0xd8, 0xff])) {
+    if (!hasPrefix(header, [0xff, 0xd8, 0xff])) {
       throw new FileValidationError("Invalid JPEG file signature.");
     }
     return;
   }
 
   if (ext === ".gif") {
-    const header = buffer.subarray(0, 6).toString("ascii");
-    if (header !== "GIF87a" && header !== "GIF89a") {
+    const signature = header.subarray(0, 6).toString("ascii");
+    if (signature !== "GIF87a" && signature !== "GIF89a") {
       throw new FileValidationError("Invalid GIF file signature.");
     }
     return;
   }
 
   if (ext === ".webp") {
-    const riff = buffer.subarray(0, 4).toString("ascii");
-    const webp = buffer.subarray(8, 12).toString("ascii");
+    const riff = header.subarray(0, 4).toString("ascii");
+    const webp = header.subarray(8, 12).toString("ascii");
     if (riff !== "RIFF" || webp !== "WEBP") {
       throw new FileValidationError("Invalid WEBP file signature.");
     }
@@ -157,25 +129,47 @@ function validateFileContent(ext: string, buffer: Buffer): void {
     ext === ".odp"
   ) {
     const isZip =
-      hasPrefix(buffer, [0x50, 0x4b, 0x03, 0x04]) ||
-      hasPrefix(buffer, [0x50, 0x4b, 0x05, 0x06]);
+      hasPrefix(header, [0x50, 0x4b, 0x03, 0x04]) ||
+      hasPrefix(header, [0x50, 0x4b, 0x05, 0x06]);
     if (!isZip) {
       throw new FileValidationError(`Invalid ${ext} archive signature.`);
     }
     return;
   }
 
-  if (ext === ".gz") {
-    if (!hasPrefix(buffer, [0x1f, 0x8b])) {
-      throw new FileValidationError("Invalid GZIP file signature.");
+  if (ext === ".doc" || ext === ".ppt" || ext === ".xls") {
+    if (!hasPrefix(header, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) {
+      throw new FileValidationError(`Invalid ${ext} file signature.`);
     }
     return;
   }
 
-  if (TEXT_EXTENSIONS.has(ext) && buffer.includes(0x00)) {
-    throw new FileValidationError(
-      `Binary content is not allowed in ${ext} files.`,
-    );
+  if (ext === ".tar") {
+    if (
+      header.length < 262 ||
+      header.subarray(257, 262).toString("ascii") !== "ustar"
+    ) {
+      throw new FileValidationError("Invalid .tar archive signature.");
+    }
+    return;
+  }
+
+  if (ext === ".gz") {
+    if (!hasPrefix(header, [0x1f, 0x8b])) {
+      throw new FileValidationError("Invalid GZIP file signature.");
+    }
+  }
+}
+
+async function writeChunk(
+  stream: ReturnType<typeof createWriteStream>,
+  chunk: Buffer,
+): Promise<void> {
+  if (stream.errored) {
+    throw stream.errored;
+  }
+  if (!stream.write(chunk)) {
+    await once(stream, "drain");
   }
 }
 
@@ -221,21 +215,100 @@ export async function saveFileLocally(file: File): Promise<StoredFile> {
     );
   }
 
-  const bytes = await file.arrayBuffer();
-  const buffer = Buffer.from(bytes);
-
-  validateFileContent(ext, buffer);
-
   const uploadDir = getUploadDir();
-  await mkdir(uploadDir, { recursive: true });
-
   const storedFileName = `${crypto.randomUUID()}-${sanitizedOriginalName}`;
   const filePath = resolveStoredFilePath(storedFileName);
-  await writeFile(filePath, buffer);
+  const isText = TEXT_EXTENSIONS.has(ext);
+  const reader = file.stream().getReader();
+
+  const pendingChunks: Buffer[] = [];
+  let pendingBytes = 0;
+  let totalBytes = 0;
+  let headerValidated = false;
+  let writeStream: ReturnType<typeof createWriteStream> | null = null;
+
+  const openAndFlushPending = async (probeBytes?: Buffer) => {
+    const header =
+      probeBytes ??
+      (pendingChunks.length === 1
+        ? pendingChunks[0].subarray(0, HEADER_PROBE_BYTES)
+        : Buffer.concat(pendingChunks).subarray(0, HEADER_PROBE_BYTES));
+    validateFileHeader(ext, header);
+    headerValidated = true;
+
+    await mkdir(uploadDir, { recursive: true });
+    writeStream = createWriteStream(filePath, { flags: "wx" });
+    for (const pending of pendingChunks) {
+      await writeChunk(writeStream, pending);
+    }
+    pendingChunks.length = 0;
+    pendingBytes = 0;
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      const chunk = Buffer.from(
+        value.buffer,
+        value.byteOffset,
+        value.byteLength,
+      );
+      totalBytes += chunk.length;
+
+      if (totalBytes > MAX_FILE_SIZE_BYTES) {
+        throw new FileValidationError(
+          `File "${file.name}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`,
+        );
+      }
+
+      if (isText && chunk.includes(0x00)) {
+        throw new FileValidationError(
+          `Binary content is not allowed in ${ext} files.`,
+        );
+      }
+
+      if (!headerValidated) {
+        pendingChunks.push(chunk);
+        pendingBytes += chunk.length;
+        if (pendingBytes >= HEADER_PROBE_BYTES) {
+          await openAndFlushPending();
+        }
+      } else if (writeStream) {
+        await writeChunk(writeStream, chunk);
+      }
+    }
+
+    if (!headerValidated) {
+      if (totalBytes === 0) {
+        throw new FileValidationError(
+          "Empty (0-byte) files cannot be uploaded.",
+        );
+      }
+      await openAndFlushPending(Buffer.concat(pendingChunks));
+    }
+
+    if (writeStream) {
+      const activeStream = writeStream as ReturnType<typeof createWriteStream>;
+      activeStream.end();
+      await finished(activeStream);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    if (writeStream) {
+      const activeStream = writeStream as ReturnType<typeof createWriteStream>;
+      activeStream.destroy();
+      await unlink(filePath).catch(() => {});
+    }
+    throw error;
+  }
+
   return {
     fileName: file.name,
     fileType: file.type || "application/octet-stream",
-    fileSize: BigInt(file.size),
+    fileSize: BigInt(totalBytes),
     storageKey: storedFileName,
   };
 }
