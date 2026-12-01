@@ -241,9 +241,30 @@ export async function PATCH(
       );
     }
 
+    const uniqueExistingFileIds = Array.from(new Set(existingFileIds));
+    const keptFilesCount =
+      uniqueExistingFileIds.length > 0
+        ? await db.resource_files.count({
+            where: {
+              resource_id: id,
+              file_id: { in: uniqueExistingFileIds },
+            },
+          })
+        : 0;
+
+    if (keptFilesCount !== uniqueExistingFileIds.length) {
+      return NextResponse.json(
+        {
+          error:
+            "One or more existing file IDs do not belong to this resource.",
+        },
+        { status: 400 },
+      );
+    }
+
     const uniqueTagNames = normalizeValidatedTags(rawTagNames);
 
-    validateUploadBatch(newFiles, existingFileIds.length);
+    validateUploadBatch(newFiles, keptFilesCount);
 
     // Parse and validate external links
     const parsedLinks: { url: string; title: string }[] = [];
@@ -273,6 +294,15 @@ export async function PATCH(
       }
 
       parsedLinks.push({ url: safeUrl, title: linkTitle || safeUrl });
+    }
+
+    if (keptFilesCount + newFiles.length === 0 && parsedLinks.length === 0) {
+      return NextResponse.json(
+        {
+          error: "At least one non-empty file or valid link is required.",
+        },
+        { status: 400 },
+      );
     }
 
     const safeBrowsingCheck = await verifyExternalUrlsWithSafeBrowsing(
@@ -376,7 +406,7 @@ export async function PATCH(
           const filesToRemove = await tx.resource_files.findMany({
             where: {
               resource_id: id,
-              file_id: { notIn: existingFileIds },
+              file_id: { notIn: uniqueExistingFileIds },
             },
             select: { file_id: true, storage_key: true },
           });
@@ -389,6 +419,19 @@ export async function PATCH(
               },
             });
           }
+
+          const remainingExistingCount = await tx.resource_files.count({
+            where: { resource_id: id },
+          });
+          if (
+            remainingExistingCount + savedNewFiles.length === 0 &&
+            parsedLinks.length === 0
+          ) {
+            throw new FileValidationError(
+              "At least one non-empty file or valid link is required.",
+            );
+          }
+          validateUploadBatch(newFiles, remainingExistingCount);
 
           if (savedNewFiles.length > 0) {
             await tx.resource_files.createMany({
