@@ -165,4 +165,22 @@ describe("POST /api/resources/[id]/save", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Invalid resource ID." });
   });
+
+  it("returns 404 instead of 500 when saving a nonexistent resource UUID", async () => {
+    await authenticateAsNewUser();
+    const missingId = "00000000-0000-4000-8000-000000000099";
+
+    const response = await toggleSaveResource(
+      new Request(`http://localhost:3000/api/resources/${missingId}/save`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ saved: true }),
+      }),
+      { params: Promise.resolve({ id: missingId }) },
+    );
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Resource not found." });
+    expect(await db.saved_resources.count()).toBe(0);
+  });
 });

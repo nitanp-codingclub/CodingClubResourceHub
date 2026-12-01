@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -38,6 +39,17 @@ export async function POST(
     const shouldSave = body?.saved !== false; // default to saving if not specified
 
     if (shouldSave) {
+      const resource = await db.resources.findUnique({
+        where: { resource_id: resourceId },
+        select: { resource_id: true },
+      });
+      if (!resource) {
+        return NextResponse.json(
+          { error: "Resource not found." },
+          { status: 404 },
+        );
+      }
+
       // Upsert so double-saves are idempotent
       await db.saved_resources.upsert({
         where: {
@@ -70,6 +82,15 @@ export async function POST(
 
     return NextResponse.json({ success: true, saved: shouldSave });
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      return NextResponse.json(
+        { error: "Resource not found." },
+        { status: 404 },
+      );
+    }
     console.error("Toggle save error:", error);
     return NextResponse.json(
       { error: "Failed to update saved state." },
