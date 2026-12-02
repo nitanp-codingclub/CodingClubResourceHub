@@ -7,7 +7,10 @@ import { finished } from "node:stream/promises";
 
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
+  extractSanitizedBaseName,
+  getNormalizedFileExtension,
   MAX_FILE_SIZE_BYTES,
+  MAX_FILENAME_LENGTH,
   MAX_FILES_PER_RESOURCE,
   MAX_TOTAL_UPLOAD_BYTES,
 } from "./uploadRules";
@@ -198,26 +201,49 @@ export type StoredFile = {
   storageKey: string;
 };
 
-export async function saveFileLocally(file: File): Promise<StoredFile> {
-  if (file.size > MAX_FILE_SIZE_BYTES) {
+function sanitizeUploadedFileName(rawName: string): {
+  displayName: string;
+  diskName: string;
+  ext: string;
+} {
+  const displayName = extractSanitizedBaseName(rawName);
+  if (!displayName) {
+    throw new FileValidationError("Uploaded file must have a valid name.");
+  }
+
+  if (displayName.length > MAX_FILENAME_LENGTH) {
     throw new FileValidationError(
-      `File "${file.name}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`,
+      `File name "${displayName.slice(0, 40)}..." exceeds the ${MAX_FILENAME_LENGTH}-character limit.`,
     );
   }
 
-  const sanitizedOriginalName = path
-    .basename(file.name)
-    .replace(/[^a-zA-Z0-9.-]/g, "_");
-  const ext = path.extname(sanitizedOriginalName).toLowerCase();
-
+  const ext = getNormalizedFileExtension(displayName);
   if (!ext || !ALLOWED_EXTENSIONS.has(ext)) {
     throw new FileValidationError(
       `File type "${ext || "unknown"}" is not allowed.`,
     );
   }
 
+  const rawStem = displayName.slice(0, displayName.length - ext.length);
+  const safeStem =
+    rawStem.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\.+/, "") || "file";
+  const maxStemLen = Math.max(1, MAX_FILENAME_LENGTH - ext.length);
+  const diskName = `${safeStem.slice(0, maxStemLen)}${ext}`;
+
+  return { displayName, diskName, ext };
+}
+
+export async function saveFileLocally(file: File): Promise<StoredFile> {
+  const { displayName, diskName, ext } = sanitizeUploadedFileName(file.name);
+
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    throw new FileValidationError(
+      `File "${displayName}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`,
+    );
+  }
+
   const uploadDir = getUploadDir();
-  const storedFileName = `${crypto.randomUUID()}-${sanitizedOriginalName}`;
+  const storedFileName = `${crypto.randomUUID()}-${diskName}`;
   const filePath = resolveStoredFilePath(storedFileName);
   const isText = TEXT_EXTENSIONS.has(ext);
   const reader = file.stream().getReader();
@@ -261,7 +287,7 @@ export async function saveFileLocally(file: File): Promise<StoredFile> {
 
       if (totalBytes > MAX_FILE_SIZE_BYTES) {
         throw new FileValidationError(
-          `File "${file.name}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`,
+          `File "${displayName}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`,
         );
       }
 
@@ -307,7 +333,7 @@ export async function saveFileLocally(file: File): Promise<StoredFile> {
   }
 
   return {
-    fileName: file.name,
+    fileName: displayName,
     fileType: file.type || "application/octet-stream",
     fileSize: BigInt(totalBytes),
     storageKey: storedFileName,

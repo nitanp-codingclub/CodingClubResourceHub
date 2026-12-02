@@ -16,8 +16,11 @@ import { verifyLinkWithSafeBrowsing } from "@/lib/safeBrowsing";
 import {
   ALLOWED_EXTENSION_NAMES,
   ALLOWED_UPLOAD_EXTENSIONS,
+  extractSanitizedBaseName,
+  getNormalizedFileExtension,
   MAX_FILE_SIZE_BYTES,
   MAX_FILE_SIZE_MB,
+  MAX_FILENAME_LENGTH,
   MAX_FILES_PER_RESOURCE,
   MAX_TAG_LENGTH,
   MAX_TAGS_COUNT,
@@ -37,8 +40,8 @@ type LinkEntry = {
 };
 
 function getExtension(fileName: string) {
-  const parts = fileName.split(".");
-  return parts.length > 1 ? (parts.pop() ?? "").toLowerCase() : "";
+  const ext = getNormalizedFileExtension(fileName);
+  return ext ? ext.slice(1) : "";
 }
 
 function fileTypeFor(fileName: string) {
@@ -137,10 +140,15 @@ export default function CreatePage() {
     let totalBytes = files.reduce((sum, item) => sum + item.size, 0);
 
     for (const file of incoming) {
+      const sanitizedName = extractSanitizedBaseName(file.name);
       const ext = getExtension(file.name);
       const isAllowedType = ALLOWED_EXTENSIONS.includes(ext);
       const isAllowedSize = file.size <= MAX_FILE_SIZE_BYTES;
 
+      if (!sanitizedName || sanitizedName.length > MAX_FILENAME_LENGTH) {
+        rejectionReason = `File name "${file.name}" must be 1-${MAX_FILENAME_LENGTH} characters.`;
+        continue;
+      }
       if (!isAllowedType) {
         rejectionReason = `"${file.name}" isn't a supported file type.`;
         continue;

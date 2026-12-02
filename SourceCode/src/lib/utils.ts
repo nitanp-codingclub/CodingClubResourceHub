@@ -1,3 +1,4 @@
+import { getNormalizedFileExtension } from "@/lib/uploadRules";
 import type { ResourceFileType } from "@/types/resource";
 
 export function cn(...classes: Array<string | false | null | undefined>) {
@@ -118,17 +119,10 @@ const BROWSER_OPENABLE_KIND_BY_EXT: Record<string, BrowserPreviewKind> = {
   ".csv": "text",
 };
 
-function getLowerFileExtension(fileName: string): string {
-  const trimmed = fileName.trim();
-  const lastDot = trimmed.lastIndexOf(".");
-  if (lastDot <= 0 || lastDot === trimmed.length - 1) return "";
-  return trimmed.slice(lastDot).toLowerCase();
-}
-
 export function getBrowserPreviewKind(
   fileName: string,
 ): BrowserPreviewKind | null {
-  const ext = getLowerFileExtension(fileName);
+  const ext = getNormalizedFileExtension(fileName);
   return BROWSER_OPENABLE_KIND_BY_EXT[ext] ?? null;
 }
 

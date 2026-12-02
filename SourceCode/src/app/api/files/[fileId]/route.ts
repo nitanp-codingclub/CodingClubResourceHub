@@ -1,11 +1,11 @@
 import { open } from "node:fs/promises";
-import path from "node:path";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { resolveStoredFilePath } from "@/lib/storage";
+import { getNormalizedFileExtension } from "@/lib/uploadRules";
 
 export const runtime = "nodejs";
 
@@ -81,7 +81,7 @@ export async function GET(
       throw streamError;
     }
 
-    const ext = path.extname(fileRecord.file_name).toLowerCase();
+    const ext = getNormalizedFileExtension(fileRecord.file_name);
     const inlineMime = INLINE_SAFE_MIME[ext];
     const contentType = inlineMime ?? "application/octet-stream";
     const disposition = inlineMime ? "inline" : "attachment";
