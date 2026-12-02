@@ -152,6 +152,12 @@
   margin: 2px 0 0;
 }
 
+.notice {
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  margin: 2px 0 0;
+}
+
 .tagRow {
   display: flex;
   flex-wrap: wrap;

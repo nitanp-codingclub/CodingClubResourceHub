@@ -69,6 +69,8 @@ export default function CreatePage() {
   const tagsId = useId();
   const linkId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const submitInFlightRef = useRef(false);
+  const verifyInFlightRef = useRef(false);
 
   const [title, setTitle] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -221,7 +223,7 @@ export default function CreatePage() {
 
   async function handleVerifyLink() {
     const raw = linkDraft.trim();
-    if (!raw) return;
+    if (!raw || verifyInFlightRef.current || submitInFlightRef.current) return;
 
     setVerifyMessage(null);
     setLinkError(null);
@@ -263,33 +265,38 @@ export default function CreatePage() {
       return;
     }
 
+    verifyInFlightRef.current = true;
     setIsVerifyingLink(true);
-    const result = await verifyLinkWithSafeBrowsing(raw);
-    setIsVerifyingLink(false);
+    try {
+      const result = await verifyLinkWithSafeBrowsing(raw);
 
-    if (result.safe) {
-      setVerifiedUrl(raw);
-      setVerifyMessage({
-        text:
-          result.message || "URL verified as safe. Click Add to include it.",
-        isError: false,
-      });
-    } else if (result.outage) {
-      setVerifiedUrl(raw);
-      setVerifyMessage({
-        text:
-          result.error ||
-          "Safe Browsing is temporarily unavailable. You can click Add to include it as unverified.",
-        isError: false,
-      });
-    } else {
-      setVerifiedUrl(null);
-      setVerifyMessage({
-        text:
-          result.error ||
-          "URL could not be verified with Google Safe Browsing.",
-        isError: true,
-      });
+      if (result.safe) {
+        setVerifiedUrl(raw);
+        setVerifyMessage({
+          text:
+            result.message || "URL verified as safe. Click Add to include it.",
+          isError: false,
+        });
+      } else if (result.outage) {
+        setVerifiedUrl(raw);
+        setVerifyMessage({
+          text:
+            result.error ||
+            "Safe Browsing is temporarily unavailable. You can click Add to include it as unverified.",
+          isError: false,
+        });
+      } else {
+        setVerifiedUrl(null);
+        setVerifyMessage({
+          text:
+            result.error ||
+            "URL could not be verified with Google Safe Browsing.",
+          isError: true,
+        });
+      }
+    } finally {
+      verifyInFlightRef.current = false;
+      setIsVerifyingLink(false);
     }
   }
 
@@ -356,13 +363,11 @@ export default function CreatePage() {
     } else if (trimmedTitle.length > MAX_TITLE_LENGTH) {
       nextErrors.title = `Title must be at most ${MAX_TITLE_LENGTH} characters.`;
     }
-    if (files.length === 0 && links.length === 0) {
-      if (linkDraft.trim()) {
-        nextErrors.attachments =
-          "Please verify and add your link before publishing.";
-      } else {
-        nextErrors.attachments = "Attach at least one file or link.";
-      }
+    if (linkDraft.trim()) {
+      nextErrors.attachments =
+        "Please verify and add your link before publishing.";
+    } else if (files.length === 0 && links.length === 0) {
+      nextErrors.attachments = "Attach at least one file or link.";
     }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -370,33 +375,64 @@ export default function CreatePage() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitInFlightRef.current || isSubmitting || verifyInFlightRef.current)
+      return;
+
     setSubmitError(null);
     setIsSuccess(false);
 
+    const finalTags = [...tags];
+    const pendingTag = tagDraft.trim().replace(/,+$/, "");
+    if (pendingTag) {
+      if (pendingTag.length > MAX_TAG_LENGTH) {
+        setTagError(`Each tag must be at most ${MAX_TAG_LENGTH} characters.`);
+        return;
+      }
+      if (
+        !finalTags.some((tag) => tag.toLowerCase() === pendingTag.toLowerCase())
+      ) {
+        if (finalTags.length >= MAX_TAGS_COUNT) {
+          setTagError(`You can add at most ${MAX_TAGS_COUNT} tags.`);
+          return;
+        }
+        finalTags.push(pendingTag);
+      }
+    }
+
     if (!validateForm()) return;
 
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
-    const result = await createResource({
-      title: title.trim(),
-      tags,
-      files,
-      links: links.map((link) => link.url),
-    });
-    setIsSubmitting(false);
+    try {
+      const result = await createResource({
+        title: title.trim(),
+        tags: finalTags,
+        files,
+        links: links.map((link) => link.url),
+      });
 
-    if (result.success) {
-      setIsSuccess(true);
-      setTitle("");
-      setTags([]);
-      setFiles([]);
-      setLinks([]);
-      setLinkDraft("");
-      setVerifiedUrl(null);
-      setVerifyMessage(null);
-      setLinkError(null);
-      setErrors({});
-    } else {
-      setSubmitError(result.error ?? "Something went wrong. Please try again.");
+      if (result.success) {
+        setIsSuccess(true);
+        setTitle("");
+        setTags([]);
+        setTagDraft("");
+        setTagError(null);
+        setFiles([]);
+        setFileError(null);
+        setLinks([]);
+        setLinkDraft("");
+        setVerifiedUrl(null);
+        setVerifyMessage(null);
+        setLinkError(null);
+        setErrors({});
+      } else {
+        setSubmitError(
+          result.error ?? "Something went wrong. Please try again.",
+        );
+      }
+    } finally {
+      submitInFlightRef.current = false;
+      setIsSubmitting(false);
     }
   }
 
@@ -425,8 +461,8 @@ export default function CreatePage() {
             <div
               className={styles.successBanner}
               style={{
-                color: "#fca5a5",
-                borderColor: "rgba(248, 113, 113, 0.28)",
+                color: "var(--error-text)",
+                borderColor: "rgba(248, 113, 113, 0.35)",
                 background: "rgba(248, 113, 113, 0.1)",
               }}
               role="alert"

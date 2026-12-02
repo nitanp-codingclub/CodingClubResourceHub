@@ -93,6 +93,7 @@ export function EditResourceModal({
   const [tagError, setTagError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isVerifyingLink, setIsVerifyingLink] = useState(false);
@@ -101,6 +102,11 @@ export function EditResourceModal({
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const blobUrlsRef = useRef<Set<string>>(new Set());
+  const saveInFlightRef = useRef(false);
+  const verifyInFlightRef = useRef(false);
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
+  const isBusy = isSaving || isVerifyingLink;
   const titleId = useId();
   const tagsId = useId();
   const linkId = useId();
@@ -126,7 +132,10 @@ export function EditResourceModal({
       setTagError(null);
       setFileError(null);
       setLinkError(null);
+      setLinkNotice(null);
       setSubmitError(null);
+      saveInFlightRef.current = false;
+      verifyInFlightRef.current = false;
       setIsSaving(false);
       setIsVerifyingLink(false);
     } else {
@@ -150,7 +159,7 @@ export function EditResourceModal({
     if (!isOpen) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !isSaving) {
+      if (event.key === "Escape" && !isBusy) {
         onClose();
       }
     }
@@ -168,7 +177,7 @@ export function EditResourceModal({
       window.removeEventListener("keydown", handleKeyDown);
       clearTimeout(timer);
     };
-  }, [isOpen, isSaving, onClose]);
+  }, [isOpen, isBusy, onClose]);
 
   if (!isOpen) return null;
 
@@ -304,12 +313,13 @@ export function EditResourceModal({
       }
       return current.filter((file) => file.id !== fileIdToRemove);
     });
+    setFileError(null);
   }
 
   // --- Link handlers ---
   async function addLink() {
     const value = linkDraft.trim();
-    if (!value || isVerifyingLink || isSaving) return;
+    if (!value || verifyInFlightRef.current || saveInFlightRef.current) return;
 
     if (links.length >= MAX_LINKS_PER_RESOURCE) {
       setLinkError(`You can add at most ${MAX_LINKS_PER_RESOURCE} links.`);
@@ -336,36 +346,49 @@ export function EditResourceModal({
       return;
     }
 
+    verifyInFlightRef.current = true;
     setLinkError(null);
+    setLinkNotice(null);
     setIsVerifyingLink(true);
-    const safety = await verifyLinkWithSafeBrowsing(value);
-    setIsVerifyingLink(false);
 
-    if (!safety.safe && !safety.outage) {
-      setLinkError(safety.error ?? "This URL could not be verified as safe.");
-      return;
+    try {
+      const safety = await verifyLinkWithSafeBrowsing(value);
+      if (!isOpenRef.current) return;
+
+      if (!safety.safe && !safety.outage) {
+        setLinkError(safety.error ?? "This URL could not be verified as safe.");
+        return;
+      }
+
+      setLinks((current) => [
+        ...current,
+        { id: crypto.randomUUID(), title: value, url: value },
+      ]);
+      setLinkDraft("");
+      setLinkError(null);
+      setFileError(null);
+      setLinkNotice(
+        safety.outage
+          ? "Safe Browsing is temporarily unavailable; link added as unverified."
+          : null,
+      );
+    } finally {
+      verifyInFlightRef.current = false;
+      if (isOpenRef.current) {
+        setIsVerifyingLink(false);
+      }
     }
-
-    setLinks((current) => [
-      ...current,
-      { id: crypto.randomUUID(), title: value, url: value },
-    ]);
-    setLinkDraft("");
-    setLinkError(
-      safety.outage
-        ? "Safe Browsing is temporarily unavailable; link added as unverified."
-        : null,
-    );
   }
 
   function removeLink(linkIdToRemove: string) {
     setLinks((current) => current.filter((link) => link.id !== linkIdToRemove));
+    setLinkNotice(null);
   }
 
   // --- Submit handler ---
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (isSaving || isVerifyingLink) return;
+    if (saveInFlightRef.current || verifyInFlightRef.current) return;
     setSubmitError(null);
 
     const trimmedTitle = title.trim();
@@ -431,31 +454,42 @@ export function EditResourceModal({
       }
     }
 
+    setFileError(null);
+    saveInFlightRef.current = true;
     setIsSaving(true);
 
-    // Verify and commit any uncommitted link draft
-    const finalLinks = [...links];
-    if (pendingLink) {
-      const safety = await verifyLinkWithSafeBrowsing(pendingLink);
-      if (!safety.safe && !safety.outage) {
-        setIsSaving(false);
-        setLinkError(safety.error ?? "This URL could not be verified as safe.");
-        return;
+    try {
+      // Verify and commit any uncommitted link draft
+      const finalLinks = [...links];
+      if (pendingLink) {
+        const safety = await verifyLinkWithSafeBrowsing(pendingLink);
+        if (!isOpenRef.current) return;
+        if (!safety.safe && !safety.outage) {
+          setLinkError(
+            safety.error ?? "This URL could not be verified as safe.",
+          );
+          return;
+        }
+        finalLinks.push({
+          id: crypto.randomUUID(),
+          title: pendingLink,
+          url: pendingLink,
+        });
       }
-      finalLinks.push({
-        id: crypto.randomUUID(),
-        title: pendingLink,
-        url: pendingLink,
-      });
-    }
 
-    const result = await onSave(trimmedTitle, finalTags, files, finalLinks);
-    setIsSaving(false);
+      const result = await onSave(trimmedTitle, finalTags, files, finalLinks);
+      if (!isOpenRef.current) return;
 
-    if (!result.success) {
-      setSubmitError(
-        result.error ?? "Failed to update resource. Please try again.",
-      );
+      if (!result.success) {
+        setSubmitError(
+          result.error ?? "Failed to update resource. Please try again.",
+        );
+      }
+    } finally {
+      saveInFlightRef.current = false;
+      if (isOpenRef.current) {
+        setIsSaving(false);
+      }
     }
   }
 
@@ -465,10 +499,10 @@ export function EditResourceModal({
       aria-modal="true"
       className={styles.overlay}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isSaving) onClose();
+        if (e.target === e.currentTarget && !isBusy) onClose();
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !isSaving) onClose();
+        if (e.key === "Escape" && !isBusy) onClose();
       }}
       role="dialog"
     >
@@ -483,7 +517,7 @@ export function EditResourceModal({
           <button
             aria-label="Close edit dialog"
             className={styles.closeButton}
-            disabled={isSaving}
+            disabled={isBusy}
             onClick={onClose}
             type="button"
           >
@@ -491,7 +525,7 @@ export function EditResourceModal({
           </button>
         </header>
 
-        <form className={styles.form} onSubmit={handleSubmit}>
+        <form className={styles.form} noValidate onSubmit={handleSubmit}>
           {/* Title Field */}
           <div className={styles.field}>
             <label className={styles.label} htmlFor={titleId}>
@@ -667,6 +701,7 @@ export function EditResourceModal({
                 onChange={(event) => {
                   setLinkDraft(event.target.value);
                   if (linkError) setLinkError(null);
+                  if (linkNotice) setLinkNotice(null);
                 }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
@@ -688,6 +723,9 @@ export function EditResourceModal({
               </button>
             </div>
             {linkError && <p className={styles.error}>{linkError}</p>}
+            {linkNotice && !linkError && (
+              <output className={styles.notice}>{linkNotice}</output>
+            )}
           </div>
 
           {submitError && (
@@ -699,7 +737,7 @@ export function EditResourceModal({
           <div className={styles.actions}>
             <button
               className={styles.cancelButton}
-              disabled={isSaving}
+              disabled={isBusy}
               onClick={onClose}
               type="button"
             >
@@ -707,7 +745,7 @@ export function EditResourceModal({
             </button>
             <button
               className={styles.applyButton}
-              disabled={isSaving}
+              disabled={isBusy}
               type="submit"
             >
               {isSaving ? "Saving..." : "Apply Changes"}
