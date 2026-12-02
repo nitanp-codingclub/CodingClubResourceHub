@@ -3,7 +3,7 @@
 import { Download, Edit3, Folder, Info, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -14,6 +14,7 @@ import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { BookmarkIcon } from "@/components/ui/Icons";
 import { updateResource } from "@/lib/api";
+import { loadFilePreview } from "@/lib/filePreview";
 import { useSavedResources } from "@/lib/saved-resources";
 import { useResourceDelete } from "@/lib/useResourceDelete";
 import {
@@ -26,6 +27,17 @@ import {
 import type { ResourceDetail, ResourceFile } from "@/types/resource";
 
 import styles from "./page.module.css";
+
+type ActivePreviewState =
+  | { fileId: string; status: "loading" }
+  | { fileId: string; status: "ready" }
+  | {
+      fileId: string;
+      status: "text";
+      content: string;
+      truncated: boolean;
+    }
+  | { fileId: string; status: "error" };
 
 export function ResourceDetailContent({
   resource,
@@ -48,6 +60,9 @@ export function ResourceDetailContent({
         ?.id ?? null,
   );
   const [failedPreviewFileId, setFailedPreviewFileId] = useState<string | null>(
+    null,
+  );
+  const [previewState, setPreviewState] = useState<ActivePreviewState | null>(
     null,
   );
   const { isSaved: isResourceSaved, toggleSaved } = useSavedResources();
@@ -77,9 +92,55 @@ export function ResourceDetailContent({
   ].filter(Boolean);
   const selectedFile = files.find((file) => file.id === selectedFileId) ?? null;
 
+  useEffect(() => {
+    if (!selectedFile) {
+      setPreviewState(null);
+      return;
+    }
+
+    const previewKind = getBrowserPreviewKind(selectedFile.name);
+    if (previewKind !== "pdf" && previewKind !== "text") {
+      setPreviewState(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setPreviewState({ fileId: selectedFile.id, status: "loading" });
+
+    void loadFilePreview(selectedFile.url, previewKind, controller.signal).then(
+      (result) => {
+        if (controller.signal.aborted || result.status === "aborted") {
+          return;
+        }
+        if (result.status === "error") {
+          setFailedPreviewFileId(selectedFile.id);
+          setPreviewState({ fileId: selectedFile.id, status: "error" });
+          return;
+        }
+        if (result.status === "ready") {
+          setPreviewState({ fileId: selectedFile.id, status: "ready" });
+          return;
+        }
+        setPreviewState({
+          fileId: selectedFile.id,
+          status: "text",
+          content: result.content,
+          truncated: result.truncated,
+        });
+      },
+    );
+
+    return () => {
+      controller.abort();
+    };
+  }, [selectedFile]);
+
   function renderPreviewBody(file: ResourceFile) {
     const previewKind = getBrowserPreviewKind(file.name);
-    const isLoadFailed = failedPreviewFileId === file.id;
+    const currentPreview =
+      previewState?.fileId === file.id ? previewState : null;
+    const isLoadFailed =
+      failedPreviewFileId === file.id || currentPreview?.status === "error";
 
     if (isLoadFailed || previewKind === null) {
       return (
@@ -107,6 +168,9 @@ export function ResourceDetailContent({
     }
 
     if (previewKind === "pdf") {
+      if (!currentPreview || currentPreview.status === "loading") {
+        return <div className={styles.previewFallback}>Loading preview...</div>;
+      }
       return (
         <object
           aria-label={`Preview of ${file.name}`}
@@ -142,14 +206,20 @@ export function ResourceDetailContent({
       );
     }
 
+    if (!currentPreview || currentPreview.status !== "text") {
+      return <div className={styles.previewFallback}>Loading preview...</div>;
+    }
+
     return (
-      <iframe
-        className={styles.previewIframe}
-        key={file.id}
-        onError={() => setFailedPreviewFileId(file.id)}
-        src={file.url}
-        title={`Preview of ${file.name}`}
-      />
+      <div className={styles.previewTextContainer}>
+        <pre className={styles.previewText}>{currentPreview.content}</pre>
+        {currentPreview.truncated && (
+          <p className={styles.previewTruncatedNote}>
+            Preview truncated to the first 512 KB. Download the file to view all
+            contents.
+          </p>
+        )}
+      </div>
     );
   }
 

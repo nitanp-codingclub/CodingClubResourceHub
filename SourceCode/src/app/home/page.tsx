@@ -6,10 +6,14 @@ import { HomeContent } from "./HomeContent";
 export default async function HomePage() {
   const session = await requireAuthenticatedSession();
   const userName = session.user?.name ?? undefined;
+  const viewer = {
+    userId: session.user?.id,
+    email: session.user?.email,
+  };
 
   const [savedPage, recentPage] = await Promise.all([
-    fetchResourcePageFromDB("saved"),
-    fetchResourcePageFromDB("recent"),
+    fetchResourcePageFromDB("saved", undefined, viewer),
+    fetchResourcePageFromDB("recent", undefined, viewer),
   ]);
 
   return (

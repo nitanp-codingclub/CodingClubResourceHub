@@ -33,9 +33,9 @@ function encodeContentDisposition(
   return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 }
 
-export async function GET(
-  _: Request,
+async function serveFile(
   { params }: { params: Promise<{ fileId: string }> },
+  headOnly: boolean,
 ) {
   const session = await auth();
   if (!session?.user?.id) {
@@ -73,7 +73,7 @@ export async function GET(
   try {
     const diskPath = resolveStoredFilePath(fileRecord.storage_key);
     const fileHandle = await open(diskPath, "r");
-    let webStream: ReadableStream<Uint8Array>;
+    let webStream: ReadableStream<Uint8Array> | null = null;
     let fileSize: number;
 
     try {
@@ -83,9 +83,13 @@ export async function GET(
         return NextResponse.json({ error: "File not found" }, { status: 404 });
       }
       fileSize = fileStat.size;
-      webStream = Readable.toWeb(
-        fileHandle.createReadStream(),
-      ) as unknown as ReadableStream<Uint8Array>;
+      if (headOnly) {
+        await fileHandle.close();
+      } else {
+        webStream = Readable.toWeb(
+          fileHandle.createReadStream(),
+        ) as unknown as ReadableStream<Uint8Array>;
+      }
     } catch (streamError) {
       await fileHandle.close().catch(() => {});
       throw streamError;
@@ -111,7 +115,7 @@ export async function GET(
       headers["Content-Security-Policy"] = "sandbox";
     }
 
-    return new NextResponse(webStream, { headers });
+    return new NextResponse(headOnly ? null : webStream, { headers });
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code;
     if (code === "ENOENT" || code === "ENOTDIR") {
@@ -123,4 +127,18 @@ export async function GET(
       { status: 500 },
     );
   }
+}
+
+export async function GET(
+  _: Request,
+  context: { params: Promise<{ fileId: string }> },
+) {
+  return serveFile(context, false);
+}
+
+export async function HEAD(
+  _: Request,
+  context: { params: Promise<{ fileId: string }> },
+) {
+  return serveFile(context, true);
 }

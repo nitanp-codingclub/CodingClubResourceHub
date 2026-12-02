@@ -1,6 +1,9 @@
 import { unlink } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
-import { GET as getFile } from "@/app/api/files/[fileId]/route";
+import {
+  GET as getFile,
+  HEAD as headFile,
+} from "@/app/api/files/[fileId]/route";
 import { GET as getResourceById } from "@/app/api/resources/[id]/route";
 import { db } from "@/lib/db";
 import { resolveStoredFilePath } from "@/lib/storage";
@@ -176,5 +179,40 @@ describe("Step 6: authenticated inline file serving", () => {
       { params: Promise.resolve({ fileId: record.file_id }) },
     );
     expect(enoentResponse.status).toBe(404);
+  });
+
+  it("supports HEAD preflight checks with headers and no body", async () => {
+    await authenticateAsNewUser({ name: "Head Checker" });
+    const resourceId = await createResourceViaApi({
+      title: "PDF Preflight",
+      files: [
+        new File([new TextEncoder().encode("%PDF-1.4\n% Test\n")], "doc.pdf", {
+          type: "application/pdf",
+        }),
+      ],
+    });
+    const record = await db.resource_files.findFirstOrThrow({
+      where: { resource_id: resourceId },
+    });
+
+    const headResponse = await headFile(
+      new Request(`http://localhost:3000/api/files/${record.file_id}`, {
+        method: "HEAD",
+      }),
+      { params: Promise.resolve({ fileId: record.file_id }) },
+    );
+    expect(headResponse.status).toBe(200);
+    expect(headResponse.headers.get("Content-Type")).toBe("application/pdf");
+    expect(headResponse.body).toBeNull();
+
+    await unlink(resolveStoredFilePath(record.storage_key));
+
+    const missingHead = await headFile(
+      new Request(`http://localhost:3000/api/files/${record.file_id}`, {
+        method: "HEAD",
+      }),
+      { params: Promise.resolve({ fileId: record.file_id }) },
+    );
+    expect(missingHead.status).toBe(404);
   });
 });

@@ -5,7 +5,7 @@
  */
 
 import { Prisma } from "@prisma/client";
-import { auth } from "@/auth";
+import { getServerSession } from "@/lib/authGuard";
 import { db } from "@/lib/db";
 import { isModeratorEmail } from "@/lib/rateLimit";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
@@ -25,6 +25,11 @@ export type ResourcePageResult = {
 };
 
 export type ResourceCollectionKind = "all" | "saved" | "recent" | "uploaded";
+
+export type ResourceViewer = {
+  userId?: string | null;
+  email?: string | null;
+};
 
 function normalizePagination(options?: PaginationOptions): {
   take: number;
@@ -99,10 +104,13 @@ function formatResource(
 export async function fetchResourcePageFromDB(
   kind: ResourceCollectionKind,
   pagination?: PaginationOptions,
+  viewer?: ResourceViewer,
 ): Promise<ResourcePageResult> {
-  const session = await auth();
-  const currentUserId = session?.user?.id;
-  const canModerate = isModeratorEmail(session?.user?.email);
+  const sessionUser = viewer ? undefined : (await getServerSession())?.user;
+  const currentUserId = (viewer ? viewer.userId : sessionUser?.id) ?? undefined;
+  const canModerate = isModeratorEmail(
+    viewer ? viewer.email : sessionUser?.email,
+  );
   const { take, skip } = normalizePagination(pagination);
 
   if (kind === "all") {
@@ -375,7 +383,7 @@ export async function fetchResourceByIdFromDB(
     return null;
   }
 
-  const resolvedUserId = currentUserId ?? (await auth())?.user?.id;
+  const resolvedUserId = currentUserId ?? (await getServerSession())?.user?.id;
 
   const resource = await db.resources.findUnique({
     where: { resource_id: id },
