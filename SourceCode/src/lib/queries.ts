@@ -16,7 +16,14 @@ export type PaginationOptions = {
   offset?: number;
 };
 
-const DEFAULT_UI_PAGE_LIMIT = 100;
+const DEFAULT_UI_PAGE_LIMIT = 50;
+
+export type ResourcePageResult = {
+  items: ResourceSummary[];
+  hasMore: boolean;
+};
+
+export type ResourceCollectionKind = "all" | "saved" | "recent" | "uploaded";
 
 function normalizePagination(options?: PaginationOptions): {
   take: number;
@@ -41,6 +48,7 @@ type DbResourceRow = {
   folders: { name: string } | null;
   users: { name: string };
   resource_files: { file_type: string | null; file_name: string }[];
+  _count?: { external_links: number };
   resource_tags: { tags: { name: string } }[];
   saved_resources?: { user_id: string }[];
 };
@@ -53,13 +61,19 @@ function formatResource(
   const isOwner = Boolean(
     currentUserId && resource.uploaded_by === currentUserId,
   );
+  const fileTypes = resource.resource_files.map((f) =>
+    getFriendlyFileType(f.file_type ?? "", f.file_name),
+  ) as ResourceSummary["fileTypes"];
+
+  if (fileTypes.length === 0 && (resource._count?.external_links ?? 0) > 0) {
+    fileTypes.push("link");
+  }
+
   return {
     id: resource.resource_id,
     title: resource.title || resource.folders?.name || "Untitled resource",
     author: resource.users.name,
-    fileTypes: resource.resource_files.map((f) =>
-      getFriendlyFileType(f.file_type ?? "", f.file_name),
-    ) as ResourceSummary["fileTypes"],
+    fileTypes,
     tags: resource.resource_tags.map((rt) => rt.tags.name),
     savedByCurrentUser: currentUserId
       ? Boolean(resource.saved_resources?.length)
@@ -70,20 +84,153 @@ function formatResource(
 }
 
 // ---------------------------------------------------------------------------
-// fetchAllResourcesFromDB
-// Used by the Browse page — includes per-user savedByCurrentUser flag.
+// Paginated resource collection queries
 // ---------------------------------------------------------------------------
 
-export async function fetchAllResourcesFromDB(
+export async function fetchResourcePageFromDB(
+  kind: ResourceCollectionKind,
   pagination?: PaginationOptions,
-): Promise<ResourceSummary[]> {
+): Promise<ResourcePageResult> {
   const session = await auth();
   const currentUserId = session?.user?.id;
   const canModerate = isModeratorEmail(session?.user?.email);
   const { take, skip } = normalizePagination(pagination);
 
-  const resources = await db.resources.findMany({
-    take,
+  if (kind === "all") {
+    const rows = await db.resources.findMany({
+      take: take + 1,
+      skip,
+      select: {
+        resource_id: true,
+        title: true,
+        uploaded_by: true,
+        folders: { select: { name: true } },
+        users: { select: { name: true } },
+        resource_files: { select: { file_type: true, file_name: true } },
+        _count: { select: { external_links: true } },
+        resource_tags: { select: { tags: { select: { name: true } } } },
+        saved_resources: currentUserId
+          ? {
+              where: { user_id: currentUserId },
+              select: { user_id: true },
+            }
+          : false,
+      },
+      orderBy: { created_at: "desc" },
+    });
+
+    const hasMore = rows.length > take;
+    const pageRows = hasMore ? rows.slice(0, take) : rows;
+    return {
+      items: pageRows.map((r) => formatResource(r, currentUserId, canModerate)),
+      hasMore,
+    };
+  }
+
+  if (!currentUserId) {
+    return { items: [], hasMore: false };
+  }
+
+  if (kind === "saved") {
+    const rows = await db.saved_resources.findMany({
+      where: { user_id: currentUserId },
+      orderBy: { saved_at: "desc" },
+      take: take + 1,
+      skip,
+      select: {
+        resources: {
+          select: {
+            resource_id: true,
+            title: true,
+            uploaded_by: true,
+            folders: { select: { name: true } },
+            users: { select: { name: true } },
+            resource_files: { select: { file_type: true, file_name: true } },
+            _count: { select: { external_links: true } },
+            resource_tags: { select: { tags: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+
+    const hasMore = rows.length > take;
+    const pageRows = hasMore ? rows.slice(0, take) : rows;
+    return {
+      items: pageRows.map(({ resources: r }) =>
+        formatResource(
+          {
+            resource_id: r.resource_id,
+            title: r.title,
+            uploaded_by: r.uploaded_by,
+            folders: r.folders,
+            users: r.users,
+            resource_files: r.resource_files,
+            _count: r._count,
+            resource_tags: r.resource_tags,
+            saved_resources: [{ user_id: currentUserId }],
+          },
+          currentUserId,
+          canModerate,
+        ),
+      ),
+      hasMore,
+    };
+  }
+
+  if (kind === "recent") {
+    const rows = await db.recently_viewed.findMany({
+      where: { user_id: currentUserId },
+      orderBy: { viewed_at: "desc" },
+      take: take + 1,
+      skip,
+      select: {
+        resources: {
+          select: {
+            resource_id: true,
+            title: true,
+            uploaded_by: true,
+            folders: { select: { name: true } },
+            users: { select: { name: true } },
+            resource_files: { select: { file_type: true, file_name: true } },
+            _count: { select: { external_links: true } },
+            resource_tags: { select: { tags: { select: { name: true } } } },
+            saved_resources: {
+              where: { user_id: currentUserId },
+              select: { user_id: true },
+            },
+          },
+        },
+      },
+    });
+
+    const hasMore = rows.length > take;
+    const pageRows = hasMore ? rows.slice(0, take) : rows;
+    return {
+      items: pageRows.map(({ resources: r }) =>
+        formatResource(
+          {
+            resource_id: r.resource_id,
+            title: r.title,
+            uploaded_by: r.uploaded_by,
+            folders: r.folders,
+            users: r.users,
+            resource_files: r.resource_files,
+            _count: r._count,
+            resource_tags: r.resource_tags,
+            saved_resources: r.saved_resources,
+          },
+          currentUserId,
+          canModerate,
+        ),
+      ),
+      hasMore,
+    };
+  }
+
+  const rows = await db.resources.findMany({
+    where: { uploaded_by: currentUserId },
+    orderBy: { created_at: "desc" },
+    take: take + 1,
     skip,
     select: {
       resource_id: true,
@@ -92,125 +239,55 @@ export async function fetchAllResourcesFromDB(
       folders: { select: { name: true } },
       users: { select: { name: true } },
       resource_files: { select: { file_type: true, file_name: true } },
+      _count: { select: { external_links: true } },
       resource_tags: { select: { tags: { select: { name: true } } } },
-      saved_resources: currentUserId
-        ? {
-            where: { user_id: currentUserId },
-            select: { user_id: true },
-          }
-        : false,
+      saved_resources: {
+        where: { user_id: currentUserId },
+        select: { user_id: true },
+      },
     },
-    orderBy: { created_at: "desc" },
   });
 
-  return resources.map((r) => formatResource(r, currentUserId, canModerate));
+  const hasMore = rows.length > take;
+  const pageRows = hasMore ? rows.slice(0, take) : rows;
+  return {
+    items: pageRows.map((r) =>
+      formatResource(
+        {
+          resource_id: r.resource_id,
+          title: r.title,
+          uploaded_by: r.uploaded_by,
+          folders: r.folders,
+          users: r.users,
+          resource_files: r.resource_files,
+          _count: r._count,
+          resource_tags: r.resource_tags,
+          saved_resources: r.saved_resources,
+        },
+        currentUserId,
+        canModerate,
+      ),
+    ),
+    hasMore,
+  };
 }
 
-// ---------------------------------------------------------------------------
-// fetchSavedResourcesFromDB
-// Used by the Home page — only resources the current user has saved.
-// ---------------------------------------------------------------------------
+export async function fetchAllResourcesFromDB(
+  pagination?: PaginationOptions,
+): Promise<ResourceSummary[]> {
+  return (await fetchResourcePageFromDB("all", pagination)).items;
+}
 
 export async function fetchSavedResourcesFromDB(
   pagination?: PaginationOptions,
 ): Promise<ResourceSummary[]> {
-  const session = await auth();
-  const currentUserId = session?.user?.id;
-  const canModerate = isModeratorEmail(session?.user?.email);
-
-  if (!currentUserId) return [];
-
-  const { take, skip } = normalizePagination(pagination);
-
-  const rows = await db.saved_resources.findMany({
-    where: { user_id: currentUserId },
-    orderBy: { saved_at: "desc" },
-    take,
-    skip,
-    select: {
-      resources: {
-        select: {
-          resource_id: true,
-          title: true,
-          uploaded_by: true,
-          folders: { select: { name: true } },
-          users: { select: { name: true } },
-          resource_files: { select: { file_type: true, file_name: true } },
-          resource_tags: { select: { tags: { select: { name: true } } } },
-        },
-      },
-    },
-  });
-
-  return rows.map(({ resources: r }) =>
-    formatResource(
-      {
-        resource_id: r.resource_id,
-        title: r.title,
-        uploaded_by: r.uploaded_by,
-        folders: r.folders,
-        users: r.users,
-        resource_files: r.resource_files,
-        resource_tags: r.resource_tags,
-        saved_resources: [{ user_id: currentUserId }],
-      },
-      currentUserId,
-      canModerate,
-    ),
-  );
+  return (await fetchResourcePageFromDB("saved", pagination)).items;
 }
 
 export async function fetchRecentlyViewedResourcesFromDB(
   pagination?: PaginationOptions,
 ): Promise<ResourceSummary[]> {
-  const session = await auth();
-  const currentUserId = session?.user?.id;
-  const canModerate = isModeratorEmail(session?.user?.email);
-
-  if (!currentUserId) return [];
-
-  const { take, skip } = normalizePagination(pagination);
-
-  const rows = await db.recently_viewed.findMany({
-    where: { user_id: currentUserId },
-    orderBy: { viewed_at: "desc" },
-    take,
-    skip,
-    select: {
-      resources: {
-        select: {
-          resource_id: true,
-          title: true,
-          uploaded_by: true,
-          folders: { select: { name: true } },
-          users: { select: { name: true } },
-          resource_files: { select: { file_type: true, file_name: true } },
-          resource_tags: { select: { tags: { select: { name: true } } } },
-          saved_resources: {
-            where: { user_id: currentUserId },
-            select: { user_id: true },
-          },
-        },
-      },
-    },
-  });
-
-  return rows.map(({ resources: r }) =>
-    formatResource(
-      {
-        resource_id: r.resource_id,
-        title: r.title,
-        uploaded_by: r.uploaded_by,
-        folders: r.folders,
-        users: r.users,
-        resource_files: r.resource_files,
-        resource_tags: r.resource_tags,
-        saved_resources: r.saved_resources,
-      },
-      currentUserId,
-      canModerate,
-    ),
-  );
+  return (await fetchResourcePageFromDB("recent", pagination)).items;
 }
 
 export async function recordRecentView(
@@ -242,50 +319,7 @@ export async function recordRecentView(
 export async function fetchUploadedResources(
   pagination?: PaginationOptions,
 ): Promise<ResourceSummary[]> {
-  const session = await auth();
-  const currentUserId = session?.user?.id;
-  const canModerate = isModeratorEmail(session?.user?.email);
-
-  if (!currentUserId) return [];
-
-  const { take, skip } = normalizePagination(pagination);
-
-  const rows = await db.resources.findMany({
-    where: { uploaded_by: currentUserId },
-    orderBy: { created_at: "desc" },
-    take,
-    skip,
-    select: {
-      resource_id: true,
-      title: true,
-      uploaded_by: true,
-      folders: { select: { name: true } },
-      users: { select: { name: true } },
-      resource_files: { select: { file_type: true, file_name: true } },
-      resource_tags: { select: { tags: { select: { name: true } } } },
-      saved_resources: {
-        where: { user_id: currentUserId },
-        select: { user_id: true },
-      },
-    },
-  });
-
-  return rows.map((r) =>
-    formatResource(
-      {
-        resource_id: r.resource_id,
-        title: r.title,
-        uploaded_by: r.uploaded_by,
-        folders: r.folders,
-        users: r.users,
-        resource_files: r.resource_files,
-        resource_tags: r.resource_tags,
-        saved_resources: r.saved_resources,
-      },
-      currentUserId,
-      canModerate,
-    ),
-  );
+  return (await fetchResourcePageFromDB("uploaded", pagination)).items;
 }
 
 const UUID_REGEX =

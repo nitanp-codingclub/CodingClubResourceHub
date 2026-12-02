@@ -1,12 +1,17 @@
 import { UploadedContent } from "@/app/uploaded/UploadedContent";
 import { requireAuthenticatedSession } from "@/lib/authGuard";
-import { fetchUploadedResources } from "@/lib/queries";
+import { fetchResourcePageFromDB } from "@/lib/queries";
 
 export default async function MyResourcesPage() {
   await requireAuthenticatedSession();
-  const resources = await fetchUploadedResources();
+  const { items: resources, hasMore } =
+    await fetchResourcePageFromDB("uploaded");
 
   return (
-    <UploadedContent initialResources={resources} isAuthenticated={true} />
+    <UploadedContent
+      initialHasMore={hasMore}
+      initialResources={resources}
+      isAuthenticated={true}
+    />
   );
 }

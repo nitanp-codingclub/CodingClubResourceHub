@@ -14,3 +14,18 @@ export function normalizeSafeExternalUrl(rawUrl: string): string | null {
     return null;
   }
 }
+
+export function isDuplicateUrl(
+  existingUrls: string[],
+  candidateUrl: string,
+): boolean {
+  const normalizedCandidate =
+    normalizeSafeExternalUrl(candidateUrl) ?? candidateUrl.trim();
+  if (!normalizedCandidate) return false;
+
+  return existingUrls.some((existing) => {
+    const normalizedExisting =
+      normalizeSafeExternalUrl(existing) ?? existing.trim();
+    return normalizedExisting === normalizedCandidate;
+  });
+}

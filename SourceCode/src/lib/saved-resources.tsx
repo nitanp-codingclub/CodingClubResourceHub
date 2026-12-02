@@ -112,6 +112,10 @@ export function SavedResourcesProvider({
             return previous ? { ...rest, [id]: previous } : rest;
           });
         }
+        setFlashNotice({
+          type: "error",
+          text: "Failed to update saved state. Please try again.",
+        });
         return false;
       }
 

@@ -1,8 +1,11 @@
 import { z } from "zod";
+import {
+  MAX_TAG_LENGTH,
+  MAX_TAGS_COUNT,
+  MAX_TITLE_LENGTH,
+} from "./uploadRules";
 
-export const MAX_TITLE_LENGTH = 200;
-export const MAX_TAGS_COUNT = 20;
-export const MAX_TAG_LENGTH = 50;
+export { MAX_TAG_LENGTH, MAX_TAGS_COUNT, MAX_TITLE_LENGTH };
 export const DEFAULT_API_PAGE_LIMIT = 50;
 export const MAX_PAGE_LIMIT = 100;
 

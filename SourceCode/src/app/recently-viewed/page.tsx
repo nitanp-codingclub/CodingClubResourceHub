@@ -1,11 +1,16 @@
 import { requireAuthenticatedSession } from "@/lib/authGuard";
-import { fetchRecentlyViewedResourcesFromDB } from "@/lib/queries";
+import { fetchResourcePageFromDB } from "@/lib/queries";
 
 import { RecentlyViewedContent } from "./RecentlyViewedContent";
 
 export default async function RecentlyViewedPage() {
   await requireAuthenticatedSession();
-  const resources = await fetchRecentlyViewedResourcesFromDB();
+  const { items: resources, hasMore } = await fetchResourcePageFromDB("recent");
 
-  return <RecentlyViewedContent initialResources={resources} />;
+  return (
+    <RecentlyViewedContent
+      initialHasMore={hasMore}
+      initialResources={resources}
+    />
+  );
 }

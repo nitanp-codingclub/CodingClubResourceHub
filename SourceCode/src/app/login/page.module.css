@@ -262,6 +262,52 @@
   text-underline-offset: 3px;
 }
 
+.authError {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--error-text);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 8px;
+  background: rgba(248, 113, 113, 0.1);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.authErrorIcon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.guidelinesCard {
+  width: min(100%, 460px);
+  margin: 16px auto 0;
+  padding: 18px 22px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.guidelinesTitle {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.guidelinesList {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.55;
+  display: grid;
+  gap: 4px;
+}
+
 .copyright {
   margin: 24px 0 0;
   color: var(--text-muted);
