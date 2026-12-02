@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { POST as createResource } from "@/app/api/resources/route";
 import { db } from "@/lib/db";
 import { resolveStoredFilePath } from "@/lib/storage";
+import { MAX_FILENAME_LENGTH } from "@/lib/uploadRules";
 import { authenticateAsNewUser } from "../helpers/auth";
 import { listTestCreatedUploads } from "../helpers/disk";
 import { setSafeBrowsingStub } from "../helpers/safeBrowsing";
@@ -153,5 +154,66 @@ describe("Step 3: POST /api/resources", () => {
     expect(response.status).toBe(400);
     expect(await db.resources.count()).toBe(0);
     expect(await listTestCreatedUploads()).toEqual([]);
+  });
+
+  it("rejects dotfiles and overlong filenames with 400 and strips path prefixes before saving to DB", async () => {
+    await authenticateAsNewUser();
+
+    // 1. Dotfile without stem
+    const dotForm = new FormData();
+    dotForm.append("title", "Dotfile Resource");
+    dotForm.append(
+      "files",
+      new File(["%PDF-1.4\n"], ".pdf", { type: "application/pdf" }),
+    );
+    const dotRes = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        body: dotForm,
+      }),
+    );
+    expect(dotRes.status).toBe(400);
+
+    // 2. Filename exceeding MAX_FILENAME_LENGTH returns 400 (not ENAMETOOLONG 500)
+    const longName = `${"a".repeat(MAX_FILENAME_LENGTH + 40)}.txt`;
+    const longForm = new FormData();
+    longForm.append("title", "Long Name Resource");
+    longForm.append(
+      "files",
+      new File(["hello"], longName, { type: "text/plain" }),
+    );
+    const longRes = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        body: longForm,
+      }),
+    );
+    expect(longRes.status).toBe(400);
+    expect(await db.resources.count()).toBe(0);
+    expect(await listTestCreatedUploads()).toEqual([]);
+
+    // 3. Windows/POSIX directory prefixes are stripped before persisting file_name
+    const pathForm = new FormData();
+    pathForm.append("title", "Sanitized Path Resource");
+    pathForm.append(
+      "files",
+      new File(["safe text"], "C:\\Users\\evil\\..\\guide.txt", {
+        type: "text/plain",
+      }),
+    );
+    const pathRes = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        body: pathForm,
+      }),
+    );
+    expect(pathRes.status).toBe(201);
+    const createdBody = (await pathRes.json()) as {
+      data: { resource_id: string };
+    };
+    const storedFile = await db.resource_files.findFirstOrThrow({
+      where: { resource_id: createdBody.data.resource_id },
+    });
+    expect(storedFile.file_name).toBe("guide.txt");
   });
 });
