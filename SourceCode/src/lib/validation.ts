@@ -1,5 +1,18 @@
 import { z } from "zod";
 import {
+  MAX_AUTHOR_FILTER_LENGTH,
+  MAX_FILTERS_PER_KIND,
+  MAX_SEARCH_QUERY_LENGTH,
+  parseDateFilterBoundary,
+  parseSearchInput,
+  SEARCH_SORT_OPTIONS,
+  type SearchFilterKey,
+  type SearchSortOption,
+  type StructuredSearchFilters,
+  tokensToStructuredFilters,
+  validateSearchToken,
+} from "./searchParser";
+import {
   MAX_LINK_TITLE_LENGTH,
   MAX_LINKS_PER_RESOURCE,
   MAX_TAG_LENGTH,
@@ -128,4 +141,219 @@ export function validateSubmittedTags(
   }
 
   return { ok: true, tags: Array.from(deduped) };
+}
+
+const searchQueryTextSchema = z
+  .string()
+  .trim()
+  .max(
+    MAX_SEARCH_QUERY_LENGTH,
+    `Search query must be at most ${MAX_SEARCH_QUERY_LENGTH} characters.`,
+  );
+
+const searchSortSchema = z.enum(SEARCH_SORT_OPTIONS);
+
+const suggestionsQuerySchema = z.object({
+  kind: z.enum(["tag", "from"]),
+  q: z
+    .string()
+    .trim()
+    .max(
+      MAX_AUTHOR_FILTER_LENGTH,
+      `Suggestion query must be at most ${MAX_AUTHOR_FILTER_LENGTH} characters.`,
+    )
+    .optional()
+    .default(""),
+  limit: z.number().int().min(1).max(20).optional().default(10),
+});
+
+function readNonEmptySearchValues(
+  searchParams: URLSearchParams,
+  keys: readonly string[],
+): string[] {
+  const values: string[] = [];
+  for (const key of keys) {
+    for (const raw of searchParams.getAll(key)) {
+      const trimmed = raw.trim();
+      if (trimmed) {
+        values.push(trimmed);
+      }
+    }
+  }
+  return values;
+}
+
+function validateParamTokenList(
+  key: SearchFilterKey,
+  rawValues: string[],
+): { ok: true; values: string[] } | { ok: false; error: string } {
+  if (rawValues.length > MAX_FILTERS_PER_KIND) {
+    return {
+      ok: false,
+      error: `You can specify at most ${MAX_FILTERS_PER_KIND} ${key}: filters.`,
+    };
+  }
+
+  const normalized: string[] = [];
+  for (const raw of rawValues) {
+    const check = validateSearchToken(key, raw);
+    if (!check.ok) {
+      return { ok: false, error: check.error };
+    }
+    normalized.push(check.value);
+  }
+  return { ok: true, values: normalized };
+}
+
+export function parseResourceSearchParams(
+  request: Request,
+):
+  | { ok: true; filters: StructuredSearchFilters }
+  | { ok: false; error: string } {
+  const { searchParams } = new URL(request.url);
+
+  const rawQParam = searchParams.get("q");
+  let q = "";
+  if (rawQParam !== null) {
+    const parsedQ = searchQueryTextSchema.safeParse(rawQParam);
+    if (!parsedQ.success) {
+      return {
+        ok: false,
+        error:
+          parsedQ.error.issues[0]?.message ?? "Invalid search query parameter.",
+      };
+    }
+    q = parsedQ.data;
+  }
+
+  const parsedInline = parseSearchInput(q, { commitTrailingTokens: true });
+  if (parsedInline.invalidTokens.length > 0) {
+    return {
+      ok: false,
+      error: parsedInline.invalidTokens[0].error,
+    };
+  }
+
+  const fromCheck = validateParamTokenList(
+    "from",
+    readNonEmptySearchValues(searchParams, ["from", "author"]),
+  );
+  if (!fromCheck.ok) return fromCheck;
+
+  const tagCheck = validateParamTokenList(
+    "tag",
+    readNonEmptySearchValues(searchParams, ["tag", "tags"]),
+  );
+  if (!tagCheck.ok) return tagCheck;
+
+  const hasCheck = validateParamTokenList(
+    "has",
+    readNonEmptySearchValues(searchParams, ["has"]),
+  );
+  if (!hasCheck.ok) return hasCheck;
+
+  const extCheck = validateParamTokenList(
+    "ext",
+    readNonEmptySearchValues(searchParams, ["ext", "type"]),
+  );
+  if (!extCheck.ok) return extCheck;
+
+  const isCheck = validateParamTokenList(
+    "is",
+    readNonEmptySearchValues(searchParams, ["is", "in"]),
+  );
+  if (!isCheck.ok) return isCheck;
+
+  const rawAfter = searchParams.get("after")?.trim();
+  let after: string | undefined;
+  if (rawAfter) {
+    if (!parseDateFilterBoundary(rawAfter, "after")) {
+      return {
+        ok: false,
+        error: `Invalid after: date "${rawAfter}". Use YYYY-MM-DD, YYYY-MM, YYYY, today, 7d, or 30d.`,
+      };
+    }
+    after = rawAfter.toLowerCase();
+  }
+
+  const rawBefore = searchParams.get("before")?.trim();
+  let before: string | undefined;
+  if (rawBefore) {
+    if (!parseDateFilterBoundary(rawBefore, "before")) {
+      return {
+        ok: false,
+        error: `Invalid before: date "${rawBefore}". Use YYYY-MM-DD, YYYY-MM, YYYY, today, 7d, or 30d.`,
+      };
+    }
+    before = rawBefore.toLowerCase();
+  }
+
+  const rawSort = searchParams.get("sort")?.trim().toLowerCase();
+  let sort: SearchSortOption | undefined;
+  if (rawSort) {
+    const parsedSort = searchSortSchema.safeParse(rawSort);
+    if (!parsedSort.success) {
+      return {
+        ok: false,
+        error: `Unsupported sort option "${rawSort}".`,
+      };
+    }
+    sort = parsedSort.data;
+  }
+
+  const explicitTokens = [
+    ...fromCheck.values.map((value) => ({ key: "from" as const, value })),
+    ...tagCheck.values.map((value) => ({ key: "tag" as const, value })),
+    ...hasCheck.values.map((value) => ({ key: "has" as const, value })),
+    ...extCheck.values.map((value) => ({ key: "ext" as const, value })),
+    ...isCheck.values.map((value) => ({ key: "is" as const, value })),
+    ...(after ? [{ key: "after" as const, value: after }] : []),
+    ...(before ? [{ key: "before" as const, value: before }] : []),
+  ];
+
+  return {
+    ok: true,
+    filters: tokensToStructuredFilters(explicitTokens, q, sort),
+  };
+}
+
+export function parseSuggestionsParams(request: Request):
+  | {
+      ok: true;
+      kind: "tag" | "from";
+      q: string;
+      limit: number;
+    }
+  | { ok: false; error: string } {
+  const { searchParams } = new URL(request.url);
+  const rawLimit = searchParams.get("limit");
+  let parsedLimitNum: number | undefined;
+  if (rawLimit !== null && rawLimit.trim() !== "") {
+    if (!/^\d+$/.test(rawLimit.trim())) {
+      return { ok: false, error: "Invalid limit parameter." };
+    }
+    parsedLimitNum = Number.parseInt(rawLimit.trim(), 10);
+  }
+
+  const parsed = suggestionsQuerySchema.safeParse({
+    kind: searchParams.get("kind"),
+    q: searchParams.get("q") ?? "",
+    limit: parsedLimitNum,
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error:
+        parsed.error.issues[0]?.message ??
+        "Invalid suggestion query parameters.",
+    };
+  }
+
+  return {
+    ok: true,
+    kind: parsed.data.kind,
+    q: parsed.data.q,
+    limit: parsed.data.limit,
+  };
 }

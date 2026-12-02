@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db, runTransactionWithRetry } from "@/lib/db";
+import { buildResourceOrderBy, buildResourceSearchWhere } from "@/lib/queries";
 import {
   checkRateLimit,
   isModeratorEmail,
@@ -27,6 +28,7 @@ import {
   MAX_TITLE_LENGTH,
   MAX_URL_LENGTH,
   parsePaginationParams,
+  parseResourceSearchParams,
   readMultipartFormData,
   validateSubmittedTags,
 } from "@/lib/validation";
@@ -309,8 +311,16 @@ export async function GET(request: Request) {
     }
 
     const { limit, offset } = parsePaginationParams(request);
+    const searchCheck = parseResourceSearchParams(request);
+    if (!searchCheck.ok) {
+      return NextResponse.json({ error: searchCheck.error }, { status: 400 });
+    }
+
+    const where = buildResourceSearchWhere(searchCheck.filters, currentUserId);
+    const orderBy = buildResourceOrderBy(searchCheck.filters.sort);
 
     const resources = await db.resources.findMany({
+      where,
       take: limit,
       skip: offset,
       select: {
@@ -348,9 +358,7 @@ export async function GET(request: Request) {
           select: { user_id: true },
         },
       },
-      orderBy: {
-        created_at: "desc",
-      },
+      orderBy,
     });
 
     const canModerate = isModeratorEmail(session?.user?.email);
