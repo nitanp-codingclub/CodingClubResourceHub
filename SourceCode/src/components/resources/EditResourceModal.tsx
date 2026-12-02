@@ -22,11 +22,13 @@ import {
   MAX_FILE_SIZE_MB,
   MAX_FILENAME_LENGTH,
   MAX_FILES_PER_RESOURCE,
+  MAX_LINKS_PER_RESOURCE,
   MAX_TAG_LENGTH,
   MAX_TAGS_COUNT,
   MAX_TITLE_LENGTH,
   MAX_TOTAL_UPLOAD_BYTES,
   MAX_TOTAL_UPLOAD_MB,
+  MAX_URL_LENGTH,
 } from "@/lib/uploadRules";
 import { isDuplicateUrl } from "@/lib/url";
 import {
@@ -309,6 +311,16 @@ export function EditResourceModal({
     const value = linkDraft.trim();
     if (!value || isVerifyingLink || isSaving) return;
 
+    if (links.length >= MAX_LINKS_PER_RESOURCE) {
+      setLinkError(`You can add at most ${MAX_LINKS_PER_RESOURCE} links.`);
+      return;
+    }
+
+    if (value.length > MAX_URL_LENGTH) {
+      setLinkError(`URL must be at most ${MAX_URL_LENGTH} characters.`);
+      return;
+    }
+
     if (!isValidUrl(value)) {
       setLinkError("Enter a full URL, e.g. https://example.com");
       return;
@@ -369,19 +381,28 @@ export function EditResourceModal({
     }
 
     const pendingLink = linkDraft.trim();
-    if (pendingLink && !isValidUrl(pendingLink)) {
-      setLinkError("Enter a full URL, e.g. https://example.com");
-      return;
-    }
-    if (
-      pendingLink &&
-      isDuplicateUrl(
-        links.map((link) => link.url),
-        pendingLink,
-      )
-    ) {
-      setLinkError("This link has already been added.");
-      return;
+    if (pendingLink) {
+      if (pendingLink.length > MAX_URL_LENGTH) {
+        setLinkError(`URL must be at most ${MAX_URL_LENGTH} characters.`);
+        return;
+      }
+      if (!isValidUrl(pendingLink)) {
+        setLinkError("Enter a full URL, e.g. https://example.com");
+        return;
+      }
+      if (
+        isDuplicateUrl(
+          links.map((link) => link.url),
+          pendingLink,
+        )
+      ) {
+        setLinkError("This link has already been added.");
+        return;
+      }
+      if (links.length >= MAX_LINKS_PER_RESOURCE) {
+        setLinkError(`You can add at most ${MAX_LINKS_PER_RESOURCE} links.`);
+        return;
+      }
     }
 
     if (files.length === 0 && links.length === 0 && !pendingLink) {

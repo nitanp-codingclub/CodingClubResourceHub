@@ -1,12 +1,17 @@
+import { MAX_URL_LENGTH } from "./uploadRules";
+
 export function normalizeSafeExternalUrl(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
-  if (!trimmed) {
+  if (!trimmed || trimmed.length > MAX_URL_LENGTH) {
     return null;
   }
 
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    if (parsed.href.length > MAX_URL_LENGTH) {
       return null;
     }
     return parsed.href;

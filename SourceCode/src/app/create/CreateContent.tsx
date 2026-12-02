@@ -22,11 +22,13 @@ import {
   MAX_FILE_SIZE_MB,
   MAX_FILENAME_LENGTH,
   MAX_FILES_PER_RESOURCE,
+  MAX_LINKS_PER_RESOURCE,
   MAX_TAG_LENGTH,
   MAX_TAGS_COUNT,
   MAX_TITLE_LENGTH,
   MAX_TOTAL_UPLOAD_BYTES,
   MAX_TOTAL_UPLOAD_MB,
+  MAX_URL_LENGTH,
 } from "@/lib/uploadRules";
 import { isDuplicateUrl } from "@/lib/url";
 import { formatFileSize } from "@/lib/utils";
@@ -224,6 +226,22 @@ export default function CreatePage() {
     setVerifyMessage(null);
     setLinkError(null);
 
+    if (links.length >= MAX_LINKS_PER_RESOURCE) {
+      setVerifyMessage({
+        text: `You can add at most ${MAX_LINKS_PER_RESOURCE} links.`,
+        isError: true,
+      });
+      return;
+    }
+
+    if (raw.length > MAX_URL_LENGTH) {
+      setVerifyMessage({
+        text: `URL must be at most ${MAX_URL_LENGTH} characters.`,
+        isError: true,
+      });
+      return;
+    }
+
     if (!isValidUrl(raw)) {
       setVerifyMessage({
         text: "Please enter a valid HTTP or HTTPS URL to verify.",
@@ -278,6 +296,22 @@ export default function CreatePage() {
   function addLink() {
     const value = linkDraft.trim();
     if (!value) return;
+
+    if (links.length >= MAX_LINKS_PER_RESOURCE) {
+      setVerifyMessage({
+        text: `You can add at most ${MAX_LINKS_PER_RESOURCE} links.`,
+        isError: true,
+      });
+      return;
+    }
+
+    if (value.length > MAX_URL_LENGTH) {
+      setVerifyMessage({
+        text: `URL must be at most ${MAX_URL_LENGTH} characters.`,
+        isError: true,
+      });
+      return;
+    }
 
     if (!isCurrentUrlVerified) {
       setVerifyMessage({

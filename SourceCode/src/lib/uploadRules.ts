@@ -1,6 +1,9 @@
 export const MAX_TITLE_LENGTH = 200;
 export const MAX_TAGS_COUNT = 20;
 export const MAX_TAG_LENGTH = 50;
+export const MAX_LINKS_PER_RESOURCE = 50;
+export const MAX_URL_LENGTH = 2048;
+export const MAX_LINK_TITLE_LENGTH = 200;
 export const MAX_FILENAME_LENGTH = 180;
 export const MAX_FILE_SIZE_MB = 30;
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;

@@ -1,13 +1,24 @@
 import { z } from "zod";
 import {
+  MAX_LINK_TITLE_LENGTH,
+  MAX_LINKS_PER_RESOURCE,
   MAX_TAG_LENGTH,
   MAX_TAGS_COUNT,
   MAX_TITLE_LENGTH,
+  MAX_URL_LENGTH,
 } from "./uploadRules";
 
-export { MAX_TAG_LENGTH, MAX_TAGS_COUNT, MAX_TITLE_LENGTH };
+export {
+  MAX_LINK_TITLE_LENGTH,
+  MAX_LINKS_PER_RESOURCE,
+  MAX_TAG_LENGTH,
+  MAX_TAGS_COUNT,
+  MAX_TITLE_LENGTH,
+  MAX_URL_LENGTH,
+};
 export const DEFAULT_API_PAGE_LIMIT = 50;
 export const MAX_PAGE_LIMIT = 100;
+export const MAX_PAGE_OFFSET = 100_000;
 
 export function parsePaginationParams(request: Request): {
   limit: number;
@@ -20,7 +31,9 @@ export function parsePaginationParams(request: Request): {
   const limit = Number.isFinite(rawLimit)
     ? Math.min(MAX_PAGE_LIMIT, Math.max(1, rawLimit))
     : DEFAULT_API_PAGE_LIMIT;
-  const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+  const offset = Number.isFinite(rawOffset)
+    ? Math.min(MAX_PAGE_OFFSET, Math.max(0, rawOffset))
+    : 0;
 
   return { limit, offset };
 }
@@ -44,7 +57,11 @@ export const tagSchema = z
   .max(MAX_TAG_LENGTH);
 
 export const verifyLinkBodySchema = z.object({
-  url: z.string().trim().min(1, "Please enter a URL to verify."),
+  url: z
+    .string()
+    .trim()
+    .min(1, "Please enter a URL to verify.")
+    .max(MAX_URL_LENGTH, `URL must be at most ${MAX_URL_LENGTH} characters.`),
 });
 
 export function isValidUuid(value: unknown): value is string {
@@ -66,6 +83,52 @@ export function getFormFiles(formData: FormData, key: string): File[] {
   return formData
     .getAll(key)
     .filter((item): item is File => item instanceof File && item.size > 0);
+}
+
+export async function readMultipartFormData(
+  request: Request,
+): Promise<FormData | null> {
+  const contentType = request.headers?.get("content-type")?.toLowerCase() ?? "";
+  if (contentType && !contentType.includes("multipart/form-data")) {
+    return null;
+  }
+
+  try {
+    return await request.formData();
+  } catch {
+    return null;
+  }
+}
+
+export function validateSubmittedTags(
+  rawTags: string[],
+): { ok: true; tags: string[] } | { ok: false; error: string } {
+  const deduped = new Set<string>();
+
+  for (const rawTag of rawTags) {
+    const trimmed = rawTag.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.length > MAX_TAG_LENGTH) {
+      return {
+        ok: false,
+        error: `Each tag must be at most ${MAX_TAG_LENGTH} characters.`,
+      };
+    }
+
+    const normalized = trimmed.toLowerCase();
+    if (!deduped.has(normalized)) {
+      if (deduped.size >= MAX_TAGS_COUNT) {
+        return {
+          ok: false,
+          error: `You can add at most ${MAX_TAGS_COUNT} tags.`,
+        };
+      }
+      deduped.add(normalized);
+    }
+  }
+
+  return { ok: true, tags: Array.from(deduped) };
 }
 
 export function normalizeValidatedTags(rawTags: string[]): string[] {

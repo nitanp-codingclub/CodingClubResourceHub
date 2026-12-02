@@ -9,7 +9,7 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { isModeratorEmail } from "@/lib/rateLimit";
 import { getFriendlyFileType, toResourceFileType } from "@/lib/utils";
-import { MAX_PAGE_LIMIT } from "@/lib/validation";
+import { MAX_PAGE_LIMIT, MAX_PAGE_OFFSET } from "@/lib/validation";
 import type { ResourceDetail, ResourceSummary } from "@/types/resource";
 
 export type PaginationOptions = {
@@ -32,9 +32,15 @@ function normalizePagination(options?: PaginationOptions): {
 } {
   const rawLimit = options?.limit ?? DEFAULT_UI_PAGE_LIMIT;
   const rawOffset = options?.offset ?? 0;
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(MAX_PAGE_LIMIT, Math.max(1, Math.trunc(rawLimit)))
+    : DEFAULT_UI_PAGE_LIMIT;
+  const skip = Number.isFinite(rawOffset)
+    ? Math.min(MAX_PAGE_OFFSET, Math.max(0, Math.trunc(rawOffset)))
+    : 0;
   return {
-    take: Math.min(MAX_PAGE_LIMIT, Math.max(1, Math.trunc(rawLimit))),
-    skip: Math.max(0, Math.trunc(rawOffset)),
+    take: limit,
+    skip,
   };
 }
 

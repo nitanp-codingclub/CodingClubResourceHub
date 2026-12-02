@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { verifyExternalUrlsDetailed } from "@/lib/urlSafety";
-import { verifyLinkBodySchema } from "@/lib/validation";
+import { MAX_URL_LENGTH, verifyLinkBodySchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
   try {
@@ -24,11 +24,16 @@ export async function POST(request: Request) {
     const parsedBody = verifyLinkBodySchema.safeParse(body);
 
     if (!parsedBody.success) {
+      const tooLongIssue = parsedBody.error.issues.find(
+        (issue) => issue.code === "too_big",
+      );
       return NextResponse.json(
         {
           verified: false,
           safe: false,
-          error: "Please enter a URL to verify.",
+          error: tooLongIssue
+            ? tooLongIssue.message
+            : "Please enter a URL to verify.",
         },
         { status: 400 },
       );
@@ -45,6 +50,16 @@ export async function POST(request: Request) {
             verified: false,
             safe: false,
             error: "Only HTTP and HTTPS URLs are supported.",
+          },
+          { status: 400 },
+        );
+      }
+      if (parsedUrl.href.length > MAX_URL_LENGTH) {
+        return NextResponse.json(
+          {
+            verified: false,
+            safe: false,
+            error: `URL must be at most ${MAX_URL_LENGTH} characters.`,
           },
           { status: 400 },
         );

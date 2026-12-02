@@ -23,9 +23,12 @@ import {
   getFormFiles,
   getFormString,
   getFormStrings,
+  MAX_LINKS_PER_RESOURCE,
   MAX_TITLE_LENGTH,
-  normalizeValidatedTags,
+  MAX_URL_LENGTH,
   parsePaginationParams,
+  readMultipartFormData,
+  validateSubmittedTags,
 } from "@/lib/validation";
 
 export async function POST(request: Request) {
@@ -49,7 +52,13 @@ export async function POST(request: Request) {
       return rateLimitResponse(rate.retryAfterSeconds);
     }
 
-    const formData = await request.formData();
+    const formData = await readMultipartFormData(request);
+    if (!formData) {
+      return NextResponse.json(
+        { error: "Request must be valid multipart/form-data." },
+        { status: 400 },
+      );
+    }
     const title = getFormString(formData, "title");
     const rawTagNames = getFormStrings(formData, "tags");
     const links = getFormStrings(formData, "links");
@@ -77,12 +86,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const uniqueTagNames = normalizeValidatedTags(rawTagNames);
+    const tagValidation = validateSubmittedTags(rawTagNames);
+    if (!tagValidation.ok) {
+      return NextResponse.json({ error: tagValidation.error }, { status: 400 });
+    }
+    const uniqueTagNames = tagValidation.tags;
 
-    const normalizedLinks: string[] = [];
+    const normalizedLinkSet = new Set<string>();
     for (const rawLink of links) {
-      if (!rawLink.trim()) continue;
-      const safeUrl = normalizeSafeExternalUrl(rawLink);
+      const trimmedLink = rawLink.trim();
+      if (!trimmedLink) continue;
+      if (trimmedLink.length > MAX_URL_LENGTH) {
+        return NextResponse.json(
+          {
+            error: `External link URLs must be at most ${MAX_URL_LENGTH} characters.`,
+          },
+          { status: 400 },
+        );
+      }
+      const safeUrl = normalizeSafeExternalUrl(trimmedLink);
       if (!safeUrl) {
         return NextResponse.json(
           {
@@ -92,8 +114,19 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      normalizedLinks.push(safeUrl);
+      if (!normalizedLinkSet.has(safeUrl)) {
+        if (normalizedLinkSet.size >= MAX_LINKS_PER_RESOURCE) {
+          return NextResponse.json(
+            {
+              error: `You can attach at most ${MAX_LINKS_PER_RESOURCE} external links per resource.`,
+            },
+            { status: 400 },
+          );
+        }
+        normalizedLinkSet.add(safeUrl);
+      }
     }
+    const normalizedLinks = Array.from(normalizedLinkSet);
 
     if (files.length === 0 && normalizedLinks.length === 0) {
       return NextResponse.json(

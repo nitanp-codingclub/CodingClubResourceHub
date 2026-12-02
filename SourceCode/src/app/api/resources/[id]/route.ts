@@ -24,8 +24,12 @@ import {
   getFormString,
   getFormStrings,
   isValidUuid,
+  MAX_LINK_TITLE_LENGTH,
+  MAX_LINKS_PER_RESOURCE,
   MAX_TITLE_LENGTH,
-  normalizeValidatedTags,
+  MAX_URL_LENGTH,
+  readMultipartFormData,
+  validateSubmittedTags,
 } from "@/lib/validation";
 
 class ResourceNotFoundError extends Error {
@@ -237,7 +241,13 @@ export async function PATCH(
       );
     }
 
-    const formData = await request.formData();
+    const formData = await readMultipartFormData(request);
+    if (!formData) {
+      return NextResponse.json(
+        { error: "Request must be valid multipart/form-data." },
+        { status: 400 },
+      );
+    }
     const title = getFormString(formData, "title");
     const rawTagNames = getFormStrings(formData, "tags");
     const rawLinks = getFormStrings(formData, "links");
@@ -297,29 +307,43 @@ export async function PATCH(
       0,
     );
 
-    const uniqueTagNames = normalizeValidatedTags(rawTagNames);
+    const tagValidation = validateSubmittedTags(rawTagNames);
+    if (!tagValidation.ok) {
+      return NextResponse.json({ error: tagValidation.error }, { status: 400 });
+    }
+    const uniqueTagNames = tagValidation.tags;
 
     validateUploadBatch(newFiles, keptFilesCount, keptBytes);
 
     // Parse and validate external links
-    const parsedLinks: { url: string; title: string }[] = [];
+    const parsedLinksByUrl = new Map<string, { url: string; title: string }>();
     for (const item of rawLinks) {
       let rawUrl = item;
-      let linkTitle = item;
+      let explicitTitle: string | null = null;
       try {
         const parsed = JSON.parse(item);
         rawUrl = typeof parsed?.url === "string" ? parsed.url : "";
-        linkTitle =
+        explicitTitle =
           typeof parsed?.title === "string" && parsed.title.trim()
             ? parsed.title.trim()
-            : rawUrl;
+            : null;
       } catch {
         // Plain string link
       }
 
-      if (!rawUrl.trim()) continue;
+      const trimmedUrl = rawUrl.trim();
+      if (!trimmedUrl) continue;
 
-      const safeUrl = normalizeSafeExternalUrl(rawUrl);
+      if (trimmedUrl.length > MAX_URL_LENGTH) {
+        return NextResponse.json(
+          {
+            error: `External link URLs must be at most ${MAX_URL_LENGTH} characters.`,
+          },
+          { status: 400 },
+        );
+      }
+
+      const safeUrl = normalizeSafeExternalUrl(trimmedUrl);
       if (!safeUrl) {
         return NextResponse.json(
           {
@@ -330,8 +354,40 @@ export async function PATCH(
         );
       }
 
-      parsedLinks.push({ url: safeUrl, title: linkTitle || safeUrl });
+      const isCustomTitle =
+        explicitTitle !== null &&
+        explicitTitle !== trimmedUrl &&
+        explicitTitle !== safeUrl;
+
+      if (
+        isCustomTitle &&
+        explicitTitle &&
+        explicitTitle.length > MAX_LINK_TITLE_LENGTH
+      ) {
+        return NextResponse.json(
+          {
+            error: `External link titles must be at most ${MAX_LINK_TITLE_LENGTH} characters.`,
+          },
+          { status: 400 },
+        );
+      }
+
+      const linkTitle =
+        isCustomTitle && explicitTitle ? explicitTitle : safeUrl;
+
+      if (!parsedLinksByUrl.has(safeUrl)) {
+        if (parsedLinksByUrl.size >= MAX_LINKS_PER_RESOURCE) {
+          return NextResponse.json(
+            {
+              error: `You can attach at most ${MAX_LINKS_PER_RESOURCE} external links per resource.`,
+            },
+            { status: 400 },
+          );
+        }
+        parsedLinksByUrl.set(safeUrl, { url: safeUrl, title: linkTitle });
+      }
     }
+    const parsedLinks = Array.from(parsedLinksByUrl.values());
 
     if (keptFilesCount + newFiles.length === 0 && parsedLinks.length === 0) {
       return NextResponse.json(
