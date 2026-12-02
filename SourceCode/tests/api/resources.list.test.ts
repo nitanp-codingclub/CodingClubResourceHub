@@ -146,4 +146,22 @@ describe("Step 4: GET /api/resources", () => {
     const pageTwo = (await pageTwoResponse.json()) as BrowseResourceItem[];
     expect(pageTwo.map((item) => item.id)).toEqual([ids[0]]);
   });
+
+  it("clamps extreme pagination offset values to prevent integer overflow", async () => {
+    await authenticateAsNewUser();
+    await createResourceViaApi({
+      title: "Offset Clamp Resource",
+      files: [makeTextFile("offset.txt")],
+    });
+
+    const response = await listResources(
+      new Request(
+        "http://localhost:3000/api/resources?limit=50&offset=9999999999",
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    const items = (await response.json()) as BrowseResourceItem[];
+    expect(items).toEqual([]);
+  });
 });

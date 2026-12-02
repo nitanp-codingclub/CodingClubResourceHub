@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { POST as createResource } from "@/app/api/resources/route";
 import { db } from "@/lib/db";
 import { resolveStoredFilePath } from "@/lib/storage";
-import { MAX_FILENAME_LENGTH } from "@/lib/uploadRules";
+import {
+  MAX_FILENAME_LENGTH,
+  MAX_LINKS_PER_RESOURCE,
+  MAX_TAG_LENGTH,
+  MAX_TAGS_COUNT,
+  MAX_URL_LENGTH,
+} from "@/lib/uploadRules";
 import { authenticateAsNewUser } from "../helpers/auth";
 import { listTestCreatedUploads } from "../helpers/disk";
 import { setSafeBrowsingStub } from "../helpers/safeBrowsing";
@@ -215,5 +221,107 @@ describe("Step 3: POST /api/resources", () => {
       where: { resource_id: createdBody.data.resource_id },
     });
     expect(storedFile.file_name).toBe("guide.txt");
+  });
+});
+
+describe("M-02: POST /api/resources input validation and bounds", () => {
+  it("returns 400 for non-multipart JSON payloads", async () => {
+    await authenticateAsNewUser();
+
+    const response = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "JSON Resource" }),
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await db.resources.count()).toBe(0);
+  });
+
+  it("rejects oversized tags and excessive unique tag counts with 400", async () => {
+    await authenticateAsNewUser();
+
+    const longTagForm = new FormData();
+    longTagForm.append("title", "Long Tag Resource");
+    longTagForm.append("tags", "t".repeat(MAX_TAG_LENGTH + 1));
+    longTagForm.append("links", "https://example.com/tag-check");
+
+    const longTagRes = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        body: longTagForm,
+      }),
+    );
+    expect(longTagRes.status).toBe(400);
+
+    const tooManyTagsForm = new FormData();
+    tooManyTagsForm.append("title", "Too Many Tags Resource");
+    tooManyTagsForm.append("links", "https://example.com/tags-limit");
+    for (let i = 0; i <= MAX_TAGS_COUNT; i += 1) {
+      tooManyTagsForm.append("tags", `tag-${i}`);
+    }
+
+    const tooManyTagsRes = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        body: tooManyTagsForm,
+      }),
+    );
+    expect(tooManyTagsRes.status).toBe(400);
+    expect(await db.resources.count()).toBe(0);
+  });
+
+  it("rejects oversized URLs and excessive links with 400, and deduplicates equivalent links", async () => {
+    await authenticateAsNewUser();
+
+    const longUrl = `https://example.com/${"a".repeat(MAX_URL_LENGTH)}`;
+    const longUrlForm = new FormData();
+    longUrlForm.append("title", "Long URL Resource");
+    longUrlForm.append("links", longUrl);
+
+    const longUrlRes = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        body: longUrlForm,
+      }),
+    );
+    expect(longUrlRes.status).toBe(400);
+
+    const tooManyLinksForm = new FormData();
+    tooManyLinksForm.append("title", "Too Many Links Resource");
+    for (let i = 0; i <= MAX_LINKS_PER_RESOURCE; i += 1) {
+      tooManyLinksForm.append("links", `https://example.com/resource-${i}`);
+    }
+
+    const tooManyLinksRes = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        body: tooManyLinksForm,
+      }),
+    );
+    expect(tooManyLinksRes.status).toBe(400);
+
+    const dedupForm = new FormData();
+    dedupForm.append("title", "Deduplicated Links Resource");
+    dedupForm.append("links", "https://example.com");
+    dedupForm.append("links", "https://example.com/");
+
+    const dedupRes = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        body: dedupForm,
+      }),
+    );
+    expect(dedupRes.status).toBe(201);
+    const created = (await dedupRes.json()) as {
+      data: { resource_id: string };
+    };
+    const savedLinks = await db.external_links.findMany({
+      where: { resource_id: created.data.resource_id },
+    });
+    expect(savedLinks).toHaveLength(1);
+    expect(savedLinks[0]?.url).toBe("https://example.com/");
   });
 });

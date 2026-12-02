@@ -5,6 +5,13 @@ import {
 } from "@/app/api/resources/[id]/route";
 import { db } from "@/lib/db";
 import { MAX_TOTAL_UPLOAD_BYTES } from "@/lib/storage";
+import {
+  MAX_LINK_TITLE_LENGTH,
+  MAX_LINKS_PER_RESOURCE,
+  MAX_TAG_LENGTH,
+  MAX_TAGS_COUNT,
+  MAX_URL_LENGTH,
+} from "@/lib/uploadRules";
 import { authenticateAsNewUser } from "../helpers/auth";
 import { listTestCreatedUploads } from "../helpers/disk";
 import { createResourceViaApi, makeTextFile } from "../helpers/resources";
@@ -193,5 +200,127 @@ describe("H-02: PATCH and DELETE concurrency safety", () => {
       await db.resource_files.count({ where: { resource_id: resourceId } }),
     ).toBe(0);
     expect(await listTestCreatedUploads()).toEqual([]);
+  });
+});
+
+describe("M-02: PATCH /api/resources/[id] input validation and bounds", () => {
+  it("returns 400 for non-multipart JSON payloads", async () => {
+    await authenticateAsNewUser({ name: "Patch Owner" });
+    const resourceId = await createResourceViaApi({
+      title: "Patch Target",
+      links: ["https://example.com/initial"],
+    });
+
+    const response = await updateResource(
+      new Request(`http://localhost:3000/api/resources/${resourceId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "Updated" }),
+      }),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("rejects oversized tags, tag counts, URLs, link counts, and custom link titles with 400", async () => {
+    await authenticateAsNewUser({ name: "Patch Validator" });
+    const resourceId = await createResourceViaApi({
+      title: "Validated Resource",
+      links: ["https://example.com/base"],
+    });
+
+    const sendPatch = async (patchBody: FormData) =>
+      updateResource(
+        new Request(`http://localhost:3000/api/resources/${resourceId}`, {
+          method: "PATCH",
+          body: patchBody,
+        }),
+        { params: Promise.resolve({ id: resourceId }) },
+      );
+
+    const longTagPatch = new FormData();
+    longTagPatch.append("title", "Validated Resource");
+    longTagPatch.append("tags", "t".repeat(MAX_TAG_LENGTH + 1));
+    longTagPatch.append("links", "https://example.com/base");
+    expect((await sendPatch(longTagPatch)).status).toBe(400);
+
+    const tooManyTagsPatch = new FormData();
+    tooManyTagsPatch.append("title", "Validated Resource");
+    for (let i = 0; i <= MAX_TAGS_COUNT; i += 1) {
+      tooManyTagsPatch.append("tags", `tag-${i}`);
+    }
+    tooManyTagsPatch.append("links", "https://example.com/base");
+    expect((await sendPatch(tooManyTagsPatch)).status).toBe(400);
+
+    const longUrlPatch = new FormData();
+    longUrlPatch.append("title", "Validated Resource");
+    longUrlPatch.append(
+      "links",
+      `https://example.com/${"x".repeat(MAX_URL_LENGTH)}`,
+    );
+    expect((await sendPatch(longUrlPatch)).status).toBe(400);
+
+    const tooManyLinksPatch = new FormData();
+    tooManyLinksPatch.append("title", "Validated Resource");
+    for (let i = 0; i <= MAX_LINKS_PER_RESOURCE; i += 1) {
+      tooManyLinksPatch.append("links", `https://example.com/item-${i}`);
+    }
+    expect((await sendPatch(tooManyLinksPatch)).status).toBe(400);
+
+    const longTitlePatch = new FormData();
+    longTitlePatch.append("title", "Validated Resource");
+    longTitlePatch.append(
+      "links",
+      JSON.stringify({
+        url: "https://example.com/custom",
+        title: "C".repeat(MAX_LINK_TITLE_LENGTH + 1),
+      }),
+    );
+    expect((await sendPatch(longTitlePatch)).status).toBe(400);
+  });
+
+  it("allows valid URLs longer than 200 chars when title matches the URL and deduplicates links", async () => {
+    await authenticateAsNewUser({ name: "Long URL Owner" });
+    const resourceId = await createResourceViaApi({
+      title: "Long Link Target",
+      links: ["https://example.com/initial"],
+    });
+
+    const longValidUrl = `https://example.com/docs/${"a".repeat(240)}`;
+    const patchBody = new FormData();
+    patchBody.append("title", "Long Link Target");
+    patchBody.append(
+      "links",
+      JSON.stringify({ url: longValidUrl, title: longValidUrl }),
+    );
+    patchBody.append("links", "https://example.com");
+    patchBody.append(
+      "links",
+      JSON.stringify({
+        url: "https://example.com/",
+        title: "https://example.com/",
+      }),
+    );
+
+    const response = await updateResource(
+      new Request(`http://localhost:3000/api/resources/${resourceId}`, {
+        method: "PATCH",
+        body: patchBody,
+      }),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+
+    expect(response.status).toBe(200);
+    const savedLinks = await db.external_links.findMany({
+      where: { resource_id: resourceId },
+      orderBy: { url: "asc" },
+    });
+    expect(savedLinks).toHaveLength(2);
+    expect(savedLinks.map((link) => link.url)).toEqual([
+      "https://example.com/",
+      longValidUrl,
+    ]);
+    expect(savedLinks[1]?.title).toBe(longValidUrl);
   });
 });
