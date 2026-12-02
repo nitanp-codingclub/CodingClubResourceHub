@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { upsertRecentViewStrict } from "@/lib/queries";
 import {
   checkRateLimit,
   isModeratorEmail,
@@ -120,22 +121,20 @@ export async function GET(
     }
 
     if (currentUserId) {
-      await db.recently_viewed.upsert({
-        where: {
-          user_id_resource_id: {
-            user_id: currentUserId,
-            resource_id: id,
-          },
-        },
-        update: {
-          viewed_at: new Date(),
-        },
-        create: {
-          user_id: currentUserId,
-          resource_id: id,
-          viewed_at: new Date(),
-        },
-      });
+      try {
+        await upsertRecentViewStrict(currentUserId, id);
+      } catch (recentError) {
+        if (
+          recentError instanceof Prisma.PrismaClientKnownRequestError &&
+          recentError.code === "P2003"
+        ) {
+          return NextResponse.json(
+            { error: "Resource not found" },
+            { status: 404 },
+          );
+        }
+        throw recentError;
+      }
     }
 
     const formattedResource = {

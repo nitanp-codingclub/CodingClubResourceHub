@@ -50,34 +50,24 @@ export async function POST(
         );
       }
 
-      // Upsert so double-saves are idempotent
-      await db.saved_resources.upsert({
-        where: {
-          user_id_resource_id: {
+      // Insert idempotently so concurrent saves never trigger a P2002 race.
+      await db.saved_resources.createMany({
+        data: [
+          {
             user_id: userId,
             resource_id: resourceId,
           },
-        },
-        update: {},
-        create: {
+        ],
+        skipDuplicates: true,
+      });
+    } else {
+      // Delete without throwing if missing, while still propagating real DB errors.
+      await db.saved_resources.deleteMany({
+        where: {
           user_id: userId,
           resource_id: resourceId,
         },
       });
-    } else {
-      // Delete — ignore if record doesn't exist
-      await db.saved_resources
-        .delete({
-          where: {
-            user_id_resource_id: {
-              user_id: userId,
-              resource_id: resourceId,
-            },
-          },
-        })
-        .catch(() => {
-          // Record may not exist; that's fine
-        });
     }
 
     return NextResponse.json({ success: true, saved: shouldSave });

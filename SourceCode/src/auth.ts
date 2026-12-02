@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { db } from "@/lib/db";
@@ -44,25 +45,41 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
 
       const { email, rollNumber } = parsed;
+      const userData = {
+        name: profile?.name || "",
+        avatar_url: profile?.picture || "",
+        oauth_provider: "google",
+        roll_number: rollNumber,
+      };
 
       try {
         await db.users.upsert({
           where: { email },
-          update: {
-            name: profile?.name || "",
-            avatar_url: profile?.picture || "",
-            oauth_provider: "google",
-            roll_number: rollNumber,
-          },
+          update: userData,
           create: {
             email,
-            name: profile?.name || "",
-            avatar_url: profile?.picture || "",
-            oauth_provider: "google",
-            roll_number: rollNumber,
+            ...userData,
           },
         });
       } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === "P2002"
+        ) {
+          try {
+            await db.users.update({
+              where: { email },
+              data: userData,
+            });
+            return true;
+          } catch (retryError) {
+            console.error(
+              "Database user sync retry error during sign-in:",
+              retryError,
+            );
+            return false;
+          }
+        }
         console.error("Database user sync error during sign-in:", error);
         return false;
       }

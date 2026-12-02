@@ -4,6 +4,7 @@
  * and auth() works correctly. Never import from client components.
  */
 
+import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { isModeratorEmail } from "@/lib/rateLimit";
@@ -290,10 +291,11 @@ export async function fetchRecentlyViewedResourcesFromDB(
   return (await fetchResourcePageFromDB("recent", pagination)).items;
 }
 
-export async function recordRecentView(
+export async function upsertRecentViewStrict(
   userId: string,
   resourceId: string,
 ): Promise<void> {
+  const viewedAt = new Date();
   try {
     await db.recently_viewed.upsert({
       where: {
@@ -303,15 +305,47 @@ export async function recordRecentView(
         },
       },
       update: {
-        viewed_at: new Date(),
+        viewed_at: viewedAt,
       },
       create: {
         user_id: userId,
         resource_id: resourceId,
-        viewed_at: new Date(),
+        viewed_at: viewedAt,
       },
     });
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      await db.recently_viewed.updateMany({
+        where: {
+          user_id: userId,
+          resource_id: resourceId,
+        },
+        data: {
+          viewed_at: viewedAt,
+        },
+      });
+      return;
+    }
+    throw error;
+  }
+}
+
+export async function recordRecentView(
+  userId: string,
+  resourceId: string,
+): Promise<void> {
+  try {
+    await upsertRecentViewStrict(userId, resourceId);
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      return;
+    }
     console.error("Error recording recent view:", error);
   }
 }
