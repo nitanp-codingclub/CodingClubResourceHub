@@ -196,8 +196,9 @@ export function EditResourceModal({
     const incoming = Array.from(fileList);
     const accepted: ResourceFile[] = [];
     let rejectionReason: string | null = null;
-    let newUploadBytes = files.reduce(
-      (sum, item) => sum + (item.fileObject ? item.fileObject.size : 0),
+    let totalResourceBytes = files.reduce(
+      (sum, item) =>
+        sum + (item.fileObject ? item.fileObject.size : (item.size ?? 0)),
       0,
     );
 
@@ -222,12 +223,12 @@ export function EditResourceModal({
         rejectionReason = `A resource can have at most ${MAX_FILES_PER_RESOURCE} files.`;
         continue;
       }
-      if (newUploadBytes + file.size > MAX_TOTAL_UPLOAD_BYTES) {
-        rejectionReason = `Total new upload size cannot exceed ${MAX_TOTAL_UPLOAD_MB}MB.`;
+      if (totalResourceBytes + file.size > MAX_TOTAL_UPLOAD_BYTES) {
+        rejectionReason = `Total upload size cannot exceed ${MAX_TOTAL_UPLOAD_MB}MB.`;
         continue;
       }
 
-      newUploadBytes += file.size;
+      totalResourceBytes += file.size;
       const friendlyType = getFriendlyFileType(file.type || ext, file.name);
       const resourceType = toResourceFileType(friendlyType);
       const objectUrl = URL.createObjectURL(file);

@@ -24,6 +24,7 @@ export class FileValidationError extends Error {
 export function validateUploadBatch(
   files: File[],
   existingFileCount = 0,
+  existingBytes = 0,
 ): void {
   const nonEmptyFiles = files.filter((f) => f instanceof File && f.size > 0);
   if (existingFileCount + nonEmptyFiles.length > MAX_FILES_PER_RESOURCE) {
@@ -32,7 +33,7 @@ export function validateUploadBatch(
     );
   }
 
-  let totalBytes = 0;
+  let totalBytes = Math.max(0, existingBytes);
   for (const file of nonEmptyFiles) {
     if (file.size > MAX_FILE_SIZE_BYTES) {
       throw new FileValidationError(
@@ -42,7 +43,7 @@ export function validateUploadBatch(
     totalBytes += file.size;
   }
 
-  if (totalBytes > MAX_TOTAL_UPLOAD_BYTES) {
+  if (nonEmptyFiles.length > 0 && totalBytes > MAX_TOTAL_UPLOAD_BYTES) {
     throw new FileValidationError(
       `Total upload size exceeds the ${MAX_TOTAL_UPLOAD_BYTES / (1024 * 1024)} MB limit.`,
     );

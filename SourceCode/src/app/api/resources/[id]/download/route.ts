@@ -1,5 +1,4 @@
-import type { ReadStream } from "node:fs";
-import { type FileHandle, open } from "node:fs/promises";
+import { type FileHandle, open, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { NextResponse } from "next/server";
@@ -13,6 +12,7 @@ import { isValidUuid } from "@/lib/validation";
 export const runtime = "nodejs";
 
 const ZIP_FLAGS_UTF8_AND_DESCRIPTOR = 0x0808;
+const ZIP_READ_CHUNK_BYTES = 64 * 1024;
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -44,127 +44,146 @@ function dosDateTime(date: Date) {
   return { time, day };
 }
 
-function createStreamingZip(
-  entries: { name: string; fileHandle: FileHandle }[],
-): ReadableStream<Uint8Array> {
+type ZipEntry = {
+  name: string;
+  diskPath: string;
+};
+
+async function* generateZipChunks(
+  entries: ZipEntry[],
+  state: { cancelled: boolean; activeHandle: FileHandle | null },
+): AsyncGenerator<Uint8Array, void, undefined> {
   const { time, day } = dosDateTime(new Date());
-  const openHandles = new Set(entries.map((entry) => entry.fileHandle));
-  let activeStream: ReadStream | null = null;
-  let cancelled = false;
+  const centralParts: Buffer[] = [];
+  let offset = 0;
+  const readBuffer = Buffer.allocUnsafe(ZIP_READ_CHUNK_BYTES);
 
-  async function closeHandle(handle: FileHandle): Promise<void> {
-    if (!openHandles.has(handle)) return;
-    openHandles.delete(handle);
+  const closeActiveHandle = async () => {
+    const handle = state.activeHandle;
+    if (!handle) return;
+    state.activeHandle = null;
     await handle.close().catch(() => {});
-  }
+  };
 
-  async function closeAllHandles(): Promise<void> {
-    await Promise.all(
-      Array.from(openHandles).map((handle) => closeHandle(handle)),
-    );
-  }
+  try {
+    for (const { name, diskPath } of entries) {
+      if (state.cancelled) return;
 
-  return new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const centralParts: Buffer[] = [];
-      let offset = 0;
+      const nameBuf = Buffer.from(name, "utf8");
+
+      const local = Buffer.alloc(30);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt16LE(ZIP_FLAGS_UTF8_AND_DESCRIPTOR, 6);
+      local.writeUInt16LE(0, 8); // stored
+      local.writeUInt16LE(time, 10);
+      local.writeUInt16LE(day, 12);
+      local.writeUInt32LE(0, 14); // CRC-32 written in data descriptor
+      local.writeUInt32LE(0, 18); // compressed size in data descriptor
+      local.writeUInt32LE(0, 22); // uncompressed size in data descriptor
+      local.writeUInt16LE(nameBuf.length, 26);
+      local.writeUInt16LE(0, 28);
+
+      state.activeHandle = await open(diskPath, "r");
+      let crc = 0;
+      let size = 0;
 
       try {
-        for (const { name, fileHandle } of entries) {
-          if (cancelled) return;
+        yield new Uint8Array(Buffer.concat([local, nameBuf]));
 
-          const nameBuf = Buffer.from(name, "utf8");
+        while (!state.cancelled) {
+          const { bytesRead } = await state.activeHandle.read(
+            readBuffer,
+            0,
+            readBuffer.length,
+            null,
+          );
+          if (bytesRead === 0) break;
+          if (state.cancelled) return;
 
-          const local = Buffer.alloc(30);
-          local.writeUInt32LE(0x04034b50, 0);
-          local.writeUInt16LE(20, 4);
-          local.writeUInt16LE(ZIP_FLAGS_UTF8_AND_DESCRIPTOR, 6);
-          local.writeUInt16LE(0, 8); // stored
-          local.writeUInt16LE(time, 10);
-          local.writeUInt16LE(day, 12);
-          local.writeUInt32LE(0, 14); // CRC-32 written in data descriptor
-          local.writeUInt32LE(0, 18); // compressed size in data descriptor
-          local.writeUInt32LE(0, 22); // uncompressed size in data descriptor
-          local.writeUInt16LE(nameBuf.length, 26);
-          local.writeUInt16LE(0, 28);
-
-          controller.enqueue(new Uint8Array(local));
-          controller.enqueue(new Uint8Array(nameBuf));
-
-          let crc = 0;
-          let size = 0;
-          const stream = fileHandle.createReadStream();
-          activeStream = stream;
-
-          for await (const chunk of stream) {
-            if (cancelled) return;
-            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-            crc = updateCrc32(crc, buf);
-            size += buf.length;
-            controller.enqueue(new Uint8Array(buf));
-          }
-
-          activeStream = null;
-          await closeHandle(fileHandle);
-
-          if (cancelled) return;
-
-          const descriptor = Buffer.alloc(16);
-          descriptor.writeUInt32LE(0x08074b50, 0);
-          descriptor.writeUInt32LE(crc, 4);
-          descriptor.writeUInt32LE(size, 8);
-          descriptor.writeUInt32LE(size, 12);
-          controller.enqueue(new Uint8Array(descriptor));
-
-          const central = Buffer.alloc(46);
-          central.writeUInt32LE(0x02014b50, 0);
-          central.writeUInt16LE(20, 4);
-          central.writeUInt16LE(20, 6);
-          central.writeUInt16LE(ZIP_FLAGS_UTF8_AND_DESCRIPTOR, 8);
-          central.writeUInt16LE(0, 10);
-          central.writeUInt16LE(time, 12);
-          central.writeUInt16LE(day, 14);
-          central.writeUInt32LE(crc, 16);
-          central.writeUInt32LE(size, 20);
-          central.writeUInt32LE(size, 24);
-          central.writeUInt16LE(nameBuf.length, 28);
-          central.writeUInt32LE(offset, 42);
-          centralParts.push(central, nameBuf);
-
-          offset += local.length + nameBuf.length + size + descriptor.length;
-        }
-
-        if (cancelled) return;
-
-        const centralSize = centralParts.reduce(
-          (sum, part) => sum + part.length,
-          0,
-        );
-        for (const part of centralParts) {
-          controller.enqueue(new Uint8Array(part));
-        }
-
-        const end = Buffer.alloc(22);
-        end.writeUInt32LE(0x06054b50, 0);
-        end.writeUInt16LE(entries.length, 8);
-        end.writeUInt16LE(entries.length, 10);
-        end.writeUInt32LE(centralSize, 12);
-        end.writeUInt32LE(offset, 16);
-        controller.enqueue(new Uint8Array(end));
-        controller.close();
-      } catch (err) {
-        if (!cancelled) {
-          controller.error(err);
+          const chunk = readBuffer.subarray(0, bytesRead);
+          crc = updateCrc32(crc, chunk);
+          size += bytesRead;
+          yield new Uint8Array(chunk);
         }
       } finally {
-        activeStream = null;
-        await closeAllHandles();
+        await closeActiveHandle();
+      }
+
+      if (state.cancelled) return;
+
+      const descriptor = Buffer.alloc(16);
+      descriptor.writeUInt32LE(0x08074b50, 0);
+      descriptor.writeUInt32LE(crc, 4);
+      descriptor.writeUInt32LE(size, 8);
+      descriptor.writeUInt32LE(size, 12);
+      yield new Uint8Array(descriptor);
+
+      const central = Buffer.alloc(46);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt16LE(20, 4);
+      central.writeUInt16LE(20, 6);
+      central.writeUInt16LE(ZIP_FLAGS_UTF8_AND_DESCRIPTOR, 8);
+      central.writeUInt16LE(0, 10);
+      central.writeUInt16LE(time, 12);
+      central.writeUInt16LE(day, 14);
+      central.writeUInt32LE(crc, 16);
+      central.writeUInt32LE(size, 20);
+      central.writeUInt32LE(size, 24);
+      central.writeUInt16LE(nameBuf.length, 28);
+      central.writeUInt32LE(offset, 42);
+      centralParts.push(central, nameBuf);
+
+      offset += local.length + nameBuf.length + size + descriptor.length;
+    }
+
+    if (state.cancelled) return;
+
+    const centralDir = Buffer.concat(centralParts);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(entries.length, 8);
+    end.writeUInt16LE(entries.length, 10);
+    end.writeUInt32LE(centralDir.length, 12);
+    end.writeUInt32LE(offset, 16);
+    yield new Uint8Array(Buffer.concat([centralDir, end]));
+  } finally {
+    await closeActiveHandle();
+  }
+}
+
+function createStreamingZip(entries: ZipEntry[]): ReadableStream<Uint8Array> {
+  const state: { cancelled: boolean; activeHandle: FileHandle | null } = {
+    cancelled: false,
+    activeHandle: null,
+  };
+  const iterator = generateZipChunks(entries, state);
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (state.cancelled) return;
+      try {
+        const next = await iterator.next();
+        if (state.cancelled) return;
+        if (next.done) {
+          controller.close();
+        } else {
+          controller.enqueue(next.value);
+        }
+      } catch (err) {
+        if (!state.cancelled) {
+          controller.error(err);
+        }
       }
     },
     async cancel() {
-      cancelled = true;
-      activeStream?.destroy();
-      await closeAllHandles();
+      state.cancelled = true;
+      await iterator.return?.().catch(() => {});
+      const handle = state.activeHandle;
+      if (handle) {
+        state.activeHandle = null;
+        await handle.close().catch(() => {});
+      }
     },
   });
 }
@@ -208,13 +227,6 @@ export async function GET(
     );
   }
 
-  const entries: { name: string; fileHandle: FileHandle }[] = [];
-  const closeOpenedEntries = async () => {
-    await Promise.all(
-      entries.map((entry) => entry.fileHandle.close().catch(() => {})),
-    );
-  };
-
   try {
     const resource = await db.resources.findUnique({
       where: { resource_id: id },
@@ -228,6 +240,7 @@ export async function GET(
       );
     }
 
+    const entries: ZipEntry[] = [];
     const used = new Set<string>();
     const missingFiles: string[] = [];
 
@@ -235,21 +248,14 @@ export async function GET(
       let diskPath = "";
       try {
         diskPath = resolveStoredFilePath(file.storage_key);
-        const fileHandle = await open(diskPath, "r");
-        try {
-          const info = await fileHandle.stat();
-          if (info.isFile()) {
-            entries.push({
-              name: uniqueName(file.file_name, used),
-              fileHandle,
-            });
-          } else {
-            await fileHandle.close().catch(() => {});
-            missingFiles.push(file.file_name);
-          }
-        } catch (statError) {
-          await fileHandle.close().catch(() => {});
-          throw statError;
+        const info = await stat(diskPath);
+        if (info.isFile()) {
+          entries.push({
+            name: uniqueName(file.file_name, used),
+            diskPath,
+          });
+        } else {
+          missingFiles.push(file.file_name);
         }
       } catch {
         console.error(
@@ -261,7 +267,6 @@ export async function GET(
     }
 
     if (missingFiles.length > 0) {
-      await closeOpenedEntries();
       return NextResponse.json(
         {
           error:
@@ -294,7 +299,6 @@ export async function GET(
       },
     });
   } catch (error) {
-    await closeOpenedEntries();
     console.error("Zip download error:", error);
     return NextResponse.json(
       { error: "Failed to build zip." },

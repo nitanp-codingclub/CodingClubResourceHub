@@ -243,15 +243,17 @@ export async function PATCH(
     }
 
     const uniqueExistingFileIds = Array.from(new Set(existingFileIds));
-    const keptFilesCount =
+    const keptFiles =
       uniqueExistingFileIds.length > 0
-        ? await db.resource_files.count({
+        ? await db.resource_files.findMany({
             where: {
               resource_id: id,
               file_id: { in: uniqueExistingFileIds },
             },
+            select: { file_id: true, file_size: true },
           })
-        : 0;
+        : [];
+    const keptFilesCount = keptFiles.length;
 
     if (keptFilesCount !== uniqueExistingFileIds.length) {
       return NextResponse.json(
@@ -263,9 +265,14 @@ export async function PATCH(
       );
     }
 
+    const keptBytes = keptFiles.reduce(
+      (sum, file) => sum + Number(file.file_size ?? 0),
+      0,
+    );
+
     const uniqueTagNames = normalizeValidatedTags(rawTagNames);
 
-    validateUploadBatch(newFiles, keptFilesCount);
+    validateUploadBatch(newFiles, keptFilesCount, keptBytes);
 
     // Parse and validate external links
     const parsedLinks: { url: string; title: string }[] = [];
@@ -412,9 +419,15 @@ export async function PATCH(
             });
           }
 
-          const remainingExistingCount = await tx.resource_files.count({
+          const remainingExistingFiles = await tx.resource_files.findMany({
             where: { resource_id: id },
+            select: { file_size: true },
           });
+          const remainingExistingCount = remainingExistingFiles.length;
+          const remainingExistingBytes = remainingExistingFiles.reduce(
+            (sum, file) => sum + Number(file.file_size ?? 0),
+            0,
+          );
           if (
             remainingExistingCount + savedNewFiles.length === 0 &&
             parsedLinks.length === 0
@@ -423,7 +436,11 @@ export async function PATCH(
               "At least one non-empty file or valid link is required.",
             );
           }
-          validateUploadBatch(newFiles, remainingExistingCount);
+          validateUploadBatch(
+            newFiles,
+            remainingExistingCount,
+            remainingExistingBytes,
+          );
 
           if (savedNewFiles.length > 0) {
             await tx.resource_files.createMany({
