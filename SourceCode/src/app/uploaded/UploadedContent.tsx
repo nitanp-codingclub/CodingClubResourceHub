@@ -36,7 +36,7 @@ export function UploadedContent({
   initialHasMore = false,
   isAuthenticated,
 }: UploadedContentProps) {
-  const { toggleSaved, withSavedState } = useSavedResources();
+  const { isSavePending, toggleSaved, withSavedState } = useSavedResources();
   const {
     items: paginatedResources,
     hasMore,
@@ -201,6 +201,7 @@ export function UploadedContent({
             {visibleResources.map((resource) => (
               <ResourceCard
                 isDeleting={deletingId === resource.id}
+                isSavePending={isSavePending(resource.id)}
                 key={resource.id}
                 onDelete={(resourceId) =>
                   requestDelete(resourceId, resource.title)

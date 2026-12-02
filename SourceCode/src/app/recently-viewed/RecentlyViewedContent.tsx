@@ -35,7 +35,7 @@ export function RecentlyViewedContent({
   initialResources,
   initialHasMore = false,
 }: RecentlyViewedContentProps) {
-  const { toggleSaved, withSavedState } = useSavedResources();
+  const { isSavePending, toggleSaved, withSavedState } = useSavedResources();
   const {
     items: paginatedResources,
     hasMore,
@@ -196,6 +196,7 @@ export function RecentlyViewedContent({
             {visibleResources.map((resource) => (
               <ResourceCard
                 isDeleting={deletingId === resource.id}
+                isSavePending={isSavePending(resource.id)}
                 key={resource.id}
                 onDelete={(resourceId) =>
                   requestDelete(resourceId, resource.title)

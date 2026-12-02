@@ -40,7 +40,8 @@ export function HomeContent({
   hasMoreRecent = false,
 }: HomeContentProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const { mergeSavedList, toggleSaved, withSavedState } = useSavedResources();
+  const { isSavePending, mergeSavedList, toggleSaved, withSavedState } =
+    useSavedResources();
   const {
     deletingId,
     statusMessage,
@@ -200,6 +201,7 @@ export function HomeContent({
           hasMore={hasMoreSaved}
           heading="Saved Resources"
           href="/saved"
+          isSavePending={isSavePending}
           onDelete={requestDelete}
           onToggleSave={toggleSave}
           resources={visibleSavedResources}
@@ -214,6 +216,7 @@ export function HomeContent({
           hasMore={hasMoreRecent}
           heading="Recently Viewed"
           href="/recently-viewed"
+          isSavePending={isSavePending}
           onDelete={requestDelete}
           onToggleSave={toggleSave}
           resources={visibleRecentResources}
@@ -255,6 +258,7 @@ type ResourceSectionProps = {
   hasMore?: boolean;
   heading: string;
   href: string;
+  isSavePending: (id: string) => boolean;
   onDelete: (id: string, title?: string) => void;
   onToggleSave: (id: string) => void;
   resources: ResourceSummary[];
@@ -266,6 +270,7 @@ function ResourceSection({
   hasMore = false,
   heading,
   href,
+  isSavePending,
   onDelete,
   onToggleSave,
   resources,
@@ -287,6 +292,7 @@ function ResourceSection({
           {resources.map((resource) => (
             <ResourceCard
               isDeleting={deletingId === resource.id}
+              isSavePending={isSavePending(resource.id)}
               key={resource.id}
               onDelete={(resourceId) => onDelete(resourceId, resource.title)}
               onToggleSave={onToggleSave}

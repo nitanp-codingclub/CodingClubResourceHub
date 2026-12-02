@@ -26,10 +26,13 @@ export function useResourceDelete(options?: UseResourceDeleteOptions) {
   const [statusMessage, setStatusMessage] =
     useState<StatusBannerMessage | null>(null);
   const inFlightRef = useRef(false);
+  const pendingRedirectRef = useRef(false);
 
   // Consume cross-page flash notices (e.g. after deleting from /resource/[id]).
+  // Skip when this hook instance just triggered a redirect so it doesn't swallow
+  // its own flash message before the destination page mounts.
   useEffect(() => {
-    if (flashNotice) {
+    if (flashNotice && !pendingRedirectRef.current) {
       setStatusMessage(flashNotice);
       setFlashNotice(null);
     }
@@ -70,6 +73,7 @@ export function useResourceDelete(options?: UseResourceDeleteOptions) {
       setPendingTarget(null);
 
       if (options?.onDeleted) {
+        pendingRedirectRef.current = true;
         setFlashNotice({
           type: "success",
           text: "Resource deleted successfully!",
@@ -80,9 +84,8 @@ export function useResourceDelete(options?: UseResourceDeleteOptions) {
           type: "success",
           text: "Resource deleted successfully!",
         });
+        router.refresh();
       }
-
-      router.refresh();
     } finally {
       inFlightRef.current = false;
       setIsDeleting(false);

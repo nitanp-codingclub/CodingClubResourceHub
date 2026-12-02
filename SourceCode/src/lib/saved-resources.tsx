@@ -27,6 +27,7 @@ import {
 
 import type { StatusBannerMessage } from "@/components/resources/ResourceStatusBanner";
 import { toggleSavedResource } from "@/lib/api";
+import { SavedToggleTracker } from "@/lib/savedToggleState";
 import type { ResourceSummary } from "@/types/resource";
 
 type SavedOverride = { saved: boolean; summary: ResourceSummary };
@@ -35,6 +36,8 @@ type Overrides = Record<string, SavedOverride>;
 type SavedResourcesContextValue = {
   /** Effective saved state: local override first, then the server value. */
   isSaved: (id: string, serverValue?: boolean) => boolean;
+  /** Whether a save/unsave request is currently in flight for a resource. */
+  isSavePending: (id: string) => boolean;
   /** Flips saved state optimistically, persists it, rolls back on failure. */
   toggleSaved: (resource: ResourceSummary) => Promise<boolean>;
   /** Applies the effective saved flag to a list of resources and hides deleted ones. */
@@ -60,15 +63,19 @@ export function SavedResourcesProvider({
   const router = useRouter();
   const [overrides, setOverrides] = useState<Overrides>({});
   const [deletedIds, setDeletedIds] = useState<Record<string, true>>({});
+  const [pendingSaveIds, setPendingSaveIds] = useState<Record<string, true>>(
+    {},
+  );
   const [flashNotice, setFlashNotice] = useState<StatusBannerMessage | null>(
     null,
   );
-  // Latest request per resource, so a slow older response can't clobber a newer click.
-  const requestCounter = useRef<Record<string, number>>({});
+  // Tracks server-confirmed vs optimistic state per resource across overlapping toggles.
+  const toggleTrackerRef = useRef(new SavedToggleTracker());
   const overridesRef = useRef(overrides);
   overridesRef.current = overrides;
 
   const markDeleted = useCallback((id: string) => {
+    toggleTrackerRef.current.clear(id);
     setDeletedIds((state) => (state[id] ? state : { ...state, [id]: true }));
     setOverrides((state) => {
       if (!state[id]) return state;
@@ -84,15 +91,21 @@ export function SavedResourcesProvider({
     [overrides],
   );
 
+  const isSavePending = useCallback(
+    (id: string) => Boolean(pendingSaveIds[id]),
+    [pendingSaveIds],
+  );
+
   const toggleSaved = useCallback(
     async (resource: ResourceSummary) => {
       const { id } = resource;
-      const previous = overridesRef.current[id];
-      const current = previous?.saved ?? Boolean(resource.savedByCurrentUser);
-      const next = !current;
-      const requestId = (requestCounter.current[id] ?? 0) + 1;
-      requestCounter.current[id] = requestId;
+      const current =
+        overridesRef.current[id]?.saved ?? Boolean(resource.savedByCurrentUser);
+      const { requestId, next } = toggleTrackerRef.current.begin(id, current);
 
+      setPendingSaveIds((state) =>
+        state[id] ? state : { ...state, [id]: true },
+      );
       setOverrides((state) => ({
         ...state,
         [id]: {
@@ -102,15 +115,27 @@ export function SavedResourcesProvider({
       }));
 
       const result = await toggleSavedResource(id, next);
-      const isLatest = requestCounter.current[id] === requestId;
+      const { isLatest, rollbackTo, remainingInFlight } =
+        toggleTrackerRef.current.finish(id, requestId, next, result.success);
+
+      if (remainingInFlight === 0) {
+        setPendingSaveIds((state) => {
+          if (!state[id]) return state;
+          const rest = { ...state };
+          delete rest[id];
+          return rest;
+        });
+      }
 
       if (!result.success) {
-        if (isLatest) {
-          setOverrides((state) => {
-            const rest = { ...state };
-            delete rest[id];
-            return previous ? { ...rest, [id]: previous } : rest;
-          });
+        if (isLatest && rollbackTo !== null) {
+          setOverrides((state) => ({
+            ...state,
+            [id]: {
+              saved: rollbackTo,
+              summary: { ...resource, savedByCurrentUser: rollbackTo },
+            },
+          }));
         }
         setFlashNotice({
           type: "error",
@@ -162,6 +187,7 @@ export function SavedResourcesProvider({
   const value = useMemo(
     () => ({
       isSaved,
+      isSavePending,
       toggleSaved,
       withSavedState,
       mergeSavedList,
@@ -171,6 +197,7 @@ export function SavedResourcesProvider({
     }),
     [
       isSaved,
+      isSavePending,
       toggleSaved,
       withSavedState,
       mergeSavedList,

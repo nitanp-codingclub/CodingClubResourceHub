@@ -35,7 +35,7 @@ export function SavedContent({
   initialResources,
   initialHasMore = false,
 }: SavedContentProps) {
-  const { mergeSavedList, toggleSaved } = useSavedResources();
+  const { isSavePending, mergeSavedList, toggleSaved } = useSavedResources();
   const {
     items: paginatedResources,
     hasMore,
@@ -196,6 +196,7 @@ export function SavedContent({
             {visibleResources.map((resource) => (
               <ResourceCard
                 isDeleting={deletingId === resource.id}
+                isSavePending={isSavePending(resource.id)}
                 key={resource.id}
                 onDelete={(resourceId) =>
                   requestDelete(resourceId, resource.title)

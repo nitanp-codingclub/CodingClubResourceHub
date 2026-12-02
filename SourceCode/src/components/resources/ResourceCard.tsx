@@ -16,6 +16,7 @@ export type ResourceCardProps = ResourceSummary & {
   onToggleSave?: (id: string) => void;
   onDelete?: (id: string) => void;
   isDeleting?: boolean;
+  isSavePending?: boolean;
 };
 
 export function ResourceCard({
@@ -30,6 +31,7 @@ export function ResourceCard({
   onToggleSave,
   onDelete,
   isDeleting = false,
+  isSavePending = false,
 }: ResourceCardProps) {
   const uniqueFileTypes = Array.from(new Set(fileTypes));
   const showDelete = Boolean((isOwner || canDelete) && onDelete);
@@ -49,6 +51,7 @@ export function ResourceCard({
           <div className={styles.cardActions}>
             {onToggleSave && (
               <button
+                aria-busy={isSavePending || undefined}
                 aria-label={
                   savedByCurrentUser ? "Remove from saved" : "Save resource"
                 }
