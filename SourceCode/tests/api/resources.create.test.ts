@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { POST as createResource } from "@/app/api/resources/route";
 import { db } from "@/lib/db";
 import { resolveStoredFilePath } from "@/lib/storage";
@@ -323,5 +323,102 @@ describe("M-02: POST /api/resources input validation and bounds", () => {
     });
     expect(savedLinks).toHaveLength(1);
     expect(savedLinks[0]?.url).toBe("https://example.com/");
+  });
+});
+
+describe("M-03: concurrent tag creation and deleted uploader P2003 handling", () => {
+  it("handles concurrent POST requests with overlapping reverse-ordered tags without deadlocking", async () => {
+    await authenticateAsNewUser();
+
+    const batches = [
+      ["omega", "delta", "alpha", "gamma"],
+      ["gamma", "alpha", "delta", "omega"],
+      ["theta", "omega", "alpha"],
+      ["alpha", "omega", "theta"],
+    ];
+
+    const responses = await Promise.all(
+      batches.map((tagList, index) => {
+        const formData = new FormData();
+        formData.append("title", `Concurrent Tags ${index}`);
+        formData.append("links", `https://example.com/concurrent-${index}`);
+        for (const tag of tagList) {
+          formData.append("tags", tag);
+        }
+        return createResource(
+          new Request("http://localhost:3000/api/resources", {
+            method: "POST",
+            body: formData,
+          }),
+        );
+      }),
+    );
+
+    for (const response of responses) {
+      expect(response.status).toBe(201);
+    }
+
+    const tags = await db.tags.findMany({ orderBy: { name: "asc" } });
+    expect(tags.map((tag) => tag.name)).toEqual([
+      "alpha",
+      "delta",
+      "gamma",
+      "omega",
+      "theta",
+    ]);
+  });
+
+  it("returns 401 without 500 or orphaned files when uploader is deleted before or mid-POST", async () => {
+    const userBefore = await authenticateAsNewUser();
+    await db.users.delete({ where: { user_id: userBefore.user_id } });
+
+    const preDeleteForm = new FormData();
+    preDeleteForm.append("title", "Deleted Uploader Precheck");
+    preDeleteForm.append(
+      "files",
+      new File(["content"], "precheck.txt", { type: "text/plain" }),
+    );
+    const preDeleteRes = await createResource(
+      new Request("http://localhost:3000/api/resources", {
+        method: "POST",
+        body: preDeleteForm,
+      }),
+    );
+    expect(preDeleteRes.status).toBe(401);
+    expect(await db.resources.count()).toBe(0);
+    expect(await listTestCreatedUploads()).toEqual([]);
+
+    // Simulate TOCTOU: uploader is deleted after passing the initial check,
+    // triggering a real PostgreSQL P2003 foreign-key violation mid-POST.
+    const userMid = await authenticateAsNewUser();
+    await db.users.delete({ where: { user_id: userMid.user_id } });
+    const findUserSpy = vi
+      .spyOn(db.users, "findUnique")
+      .mockResolvedValueOnce({ user_id: userMid.user_id } as never);
+
+    try {
+      const midDeleteForm = new FormData();
+      midDeleteForm.append("title", "Deleted Uploader Mid-POST");
+      midDeleteForm.append("tags", "midpost");
+      midDeleteForm.append(
+        "files",
+        new File(["orphan check"], "midpost.txt", { type: "text/plain" }),
+      );
+
+      const midDeleteRes = await createResource(
+        new Request("http://localhost:3000/api/resources", {
+          method: "POST",
+          body: midDeleteForm,
+        }),
+      );
+
+      expect(midDeleteRes.status).toBe(401);
+      expect(await db.resources.count()).toBe(0);
+      expect(await db.folders.count()).toBe(0);
+      expect(await db.tags.count()).toBe(0);
+      expect(await listTestCreatedUploads()).toEqual([]);
+    } finally {
+      findUserSpy.mockRestore();
+    }
   });
 });
