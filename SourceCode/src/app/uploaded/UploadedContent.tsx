@@ -2,7 +2,7 @@
 
 import { FolderPlus, Plus, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -10,22 +10,21 @@ import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialo
 import { LoadMoreButton } from "@/components/resources/LoadMoreButton";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
-import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
-import {
-  extractFilterOptions,
-  filterAndSortResources,
-  reconcileFilterSelections,
-  type SortOption,
-} from "@/lib/resourceFilter";
+import { TokenizedSearchBar } from "@/components/search/TokenizedSearchBar";
 import { useSavedResources } from "@/lib/saved-resources";
-import { usePaginatedResources } from "@/lib/usePaginatedResources";
+import type {
+  SearchSortOption,
+  StructuredSearchFilters,
+} from "@/lib/searchParser";
 import { useResourceDelete } from "@/lib/useResourceDelete";
+import { useTokenizedResourceCollection } from "@/lib/useTokenizedSearchController";
+import { cn } from "@/lib/utils";
 import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
 
-const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: "default", label: "Newest first" },
+const SORT_OPTIONS: { value: SearchSortOption; label: string }[] = [
+  { value: "newest", label: "Newest first" },
   { value: "title-asc", label: "Title A to Z" },
   { value: "title-desc", label: "Title Z to A" },
 ];
@@ -33,24 +32,40 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 type UploadedContentProps = {
   initialResources: ResourceSummary[];
   initialHasMore?: boolean;
+  initialFilters?: StructuredSearchFilters;
 };
 
 export function UploadedContent({
   initialResources,
   initialHasMore = false,
+  initialFilters,
 }: UploadedContentProps) {
   const { isSavePending, toggleSaved, withSavedState } = useSavedResources();
   const {
-    items: paginatedResources,
+    tokens,
+    queryText,
+    sortBy,
+    setSortBy,
+    isSearching,
+    searchError,
+    dismissSearchError,
+    hasActiveFilters,
+    canReset,
+    handleSearchChange,
+    handleSearchSubmit,
+    resetFilters,
+    handleRequestSuggestions,
+    paginatedResources,
     hasMore,
     isLoadingMore,
     loadMoreError,
     loadMore,
-  } = usePaginatedResources(
+  } = useTokenizedResourceCollection({
+    endpoint: "/api/resources/uploaded",
     initialResources,
     initialHasMore,
-    "/api/resources/uploaded",
-  );
+    initialFilters,
+  });
   const {
     deletingId,
     statusMessage,
@@ -58,39 +73,13 @@ export function UploadedContent({
     requestDelete,
     dialogProps,
   } = useResourceDelete();
+
   const resources = useMemo(
     () => withSavedState(paginatedResources),
     [withSavedState, paginatedResources],
   );
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState<SortOption>("title-asc");
-
-  const { tags } = useMemo(() => extractFilterOptions(resources), [resources]);
-  const { effectiveTags } = useMemo(
-    () => reconcileFilterSelections([], tags, "", selectedTags),
-    [tags, selectedTags],
-  );
-
-  const hasActiveFilters =
-    searchQuery.trim() !== "" || effectiveTags.length > 0;
-
-  const visibleResources = useMemo(
-    () =>
-      filterAndSortResources(resources, {
-        query: searchQuery,
-        selectedTags: effectiveTags,
-        sortBy,
-        includeAuthorInQuery: false,
-      }),
-    [resources, searchQuery, effectiveTags, sortBy],
-  );
-
-  function resetFilters() {
-    setSearchQuery("");
-    setSelectedTags([]);
-  }
+  const showControls = resources.length > 0 || canReset || isSearching;
 
   function handleToggleSave(id: string) {
     const target = resources.find((resource) => resource.id === id);
@@ -115,11 +104,20 @@ export function UploadedContent({
           onDismiss={dismissStatus}
         />
 
-        {resources.length > 0 && (
+        {searchError && (
+          <ResourceStatusBanner
+            message={{ type: "error", text: searchError }}
+            onDismiss={dismissSearchError}
+          />
+        )}
+
+        {showControls && (
           <div className={styles.statsBar}>
             <span className={styles.resourceCount}>
-              {visibleResources.length}{" "}
-              {visibleResources.length === 1 ? "resource" : "resources"} found
+              {resources.length}
+              {hasMore ? "+" : ""}{" "}
+              {resources.length === 1 && !hasMore ? "resource" : "resources"}{" "}
+              found
             </span>
             <Link className={styles.createShortcutBtn} href="/create">
               <Plus aria-hidden="true" size={15} strokeWidth={2} />
@@ -128,15 +126,16 @@ export function UploadedContent({
           </div>
         )}
 
-        {resources.length > 0 && (
+        {showControls && (
           <div className={styles.toolbar}>
-            <input
-              aria-label="Search your uploaded resources by title or keyword"
-              className={styles.searchInput}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search your uploads by title or keyword..."
-              type="search"
-              value={searchQuery}
+            <TokenizedSearchBar
+              onChange={handleSearchChange}
+              onRequestValueSuggestions={handleRequestSuggestions}
+              onSubmit={handleSearchSubmit}
+              placeholder="Search your uploads with filters or keywords..."
+              queryText={queryText}
+              registerGlobalShortcut
+              tokens={tokens}
             />
 
             <div className={styles.filterGroup}>
@@ -144,7 +143,7 @@ export function UploadedContent({
                 aria-label="Sort resources"
                 className={styles.filterSelect}
                 onChange={(event) =>
-                  setSortBy(event.target.value as SortOption)
+                  setSortBy(event.target.value as SearchSortOption)
                 }
                 value={sortBy}
               >
@@ -155,13 +154,7 @@ export function UploadedContent({
                 ))}
               </select>
 
-              <TagMultiSelect
-                onChange={setSelectedTags}
-                selected={effectiveTags}
-                tags={tags}
-              />
-
-              {hasActiveFilters && (
+              {canReset && (
                 <button
                   className={styles.resetButton}
                   onClick={resetFilters}
@@ -175,9 +168,13 @@ export function UploadedContent({
           </div>
         )}
 
-        {visibleResources.length > 0 ? (
-          <div className={styles.grid}>
-            {visibleResources.map((resource) => (
+        <output aria-live="polite" className={styles.srOnly}>
+          {isSearching ? "Searching your uploaded resources..." : ""}
+        </output>
+
+        {resources.length > 0 ? (
+          <div className={cn(styles.grid, isSearching && styles.gridUpdating)}>
+            {resources.map((resource) => (
               <ResourceCard
                 isDeleting={deletingId === resource.id}
                 isSavePending={isSavePending(resource.id)}
@@ -226,7 +223,7 @@ export function UploadedContent({
         <LoadMoreButton
           error={loadMoreError}
           hasMore={hasMore}
-          isLoading={isLoadingMore}
+          isLoading={isLoadingMore || isSearching}
           onLoadMore={loadMore}
         />
       </main>

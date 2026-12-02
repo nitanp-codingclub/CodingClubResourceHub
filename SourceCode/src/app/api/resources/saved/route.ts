@@ -2,12 +2,19 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import {
+  buildSavedResourceOrderBy,
+  buildSavedResourceWhere,
+} from "@/lib/queries";
+import {
   checkRateLimit,
   isModeratorEmail,
   rateLimitResponse,
 } from "@/lib/rateLimit";
 import { getFriendlyFileType } from "@/lib/utils";
-import { parsePaginationParams } from "@/lib/validation";
+import {
+  parsePaginationParams,
+  parseResourceSearchParams,
+} from "@/lib/validation";
 
 // GET /api/resources/saved
 // Returns all resources saved by the currently authenticated user.
@@ -29,10 +36,14 @@ export async function GET(request: Request) {
     }
 
     const { limit, offset } = parsePaginationParams(request);
+    const searchCheck = parseResourceSearchParams(request);
+    if (!searchCheck.ok) {
+      return NextResponse.json({ error: searchCheck.error }, { status: 400 });
+    }
 
     const savedRows = await db.saved_resources.findMany({
-      where: { user_id: userId },
-      orderBy: { saved_at: "desc" },
+      where: buildSavedResourceWhere(userId, searchCheck.filters),
+      orderBy: buildSavedResourceOrderBy(searchCheck.filters.sort),
       take: limit,
       skip: offset,
       select: {

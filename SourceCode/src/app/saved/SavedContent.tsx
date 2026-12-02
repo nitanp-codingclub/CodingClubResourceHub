@@ -2,7 +2,7 @@
 
 import { ArrowRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -10,22 +10,20 @@ import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialo
 import { LoadMoreButton } from "@/components/resources/LoadMoreButton";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
-import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
+import { TokenizedSearchBar } from "@/components/search/TokenizedSearchBar";
 import styles from "@/components/shared/ListPage.module.css";
-import {
-  ALL_AUTHORS,
-  extractFilterOptions,
-  filterAndSortResources,
-  reconcileFilterSelections,
-  type SortOption,
-} from "@/lib/resourceFilter";
 import { useSavedResources } from "@/lib/saved-resources";
-import { usePaginatedResources } from "@/lib/usePaginatedResources";
+import type {
+  SearchSortOption,
+  StructuredSearchFilters,
+} from "@/lib/searchParser";
 import { useResourceDelete } from "@/lib/useResourceDelete";
+import { useTokenizedResourceCollection } from "@/lib/useTokenizedSearchController";
+import { cn } from "@/lib/utils";
 import type { ResourceSummary } from "@/types/resource";
 
-const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: "default", label: "Recently saved" },
+const SORT_OPTIONS: { value: SearchSortOption; label: string }[] = [
+  { value: "newest", label: "Recently saved" },
   { value: "title-asc", label: "Title A to Z" },
   { value: "title-desc", label: "Title Z to A" },
 ];
@@ -33,24 +31,41 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 type SavedContentProps = {
   initialResources: ResourceSummary[];
   initialHasMore?: boolean;
+  initialFilters?: StructuredSearchFilters;
 };
 
 export function SavedContent({
   initialResources,
   initialHasMore = false,
+  initialFilters,
 }: SavedContentProps) {
-  const { isSavePending, mergeSavedList, toggleSaved } = useSavedResources();
+  const { isSavePending, mergeSavedList, toggleSaved, withSavedState } =
+    useSavedResources();
   const {
-    items: paginatedResources,
+    tokens,
+    queryText,
+    sortBy,
+    setSortBy,
+    isSearching,
+    searchError,
+    dismissSearchError,
+    hasActiveFilters,
+    canReset,
+    handleSearchChange,
+    handleSearchSubmit,
+    resetFilters,
+    handleRequestSuggestions,
+    paginatedResources,
     hasMore,
     isLoadingMore,
     loadMoreError,
     loadMore,
-  } = usePaginatedResources(
+  } = useTokenizedResourceCollection({
+    endpoint: "/api/resources/saved",
     initialResources,
     initialHasMore,
-    "/api/resources/saved",
-  );
+    initialFilters,
+  });
   const {
     deletingId,
     statusMessage,
@@ -58,45 +73,16 @@ export function SavedContent({
     requestDelete,
     dialogProps,
   } = useResourceDelete();
+
   const resources = useMemo(
-    () => mergeSavedList(paginatedResources),
-    [mergeSavedList, paginatedResources],
-  );
-  const [searchQuery, setSearchQuery] = useState("");
-  const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState<SortOption>("default");
-
-  const { authors, tags } = useMemo(
-    () => extractFilterOptions(resources),
-    [resources],
-  );
-  const { effectiveAuthor, effectiveTags } = useMemo(
-    () => reconcileFilterSelections(authors, tags, authorFilter, selectedTags),
-    [authors, tags, authorFilter, selectedTags],
-  );
-
-  const hasActiveFilters =
-    searchQuery.trim() !== "" ||
-    effectiveAuthor !== ALL_AUTHORS ||
-    effectiveTags.length > 0;
-
-  const visibleResources = useMemo(
     () =>
-      filterAndSortResources(resources, {
-        query: searchQuery,
-        authorFilter: effectiveAuthor,
-        selectedTags: effectiveTags,
-        sortBy,
-      }),
-    [resources, searchQuery, effectiveAuthor, effectiveTags, sortBy],
+      hasActiveFilters
+        ? withSavedState(paginatedResources).filter(
+            (resource) => resource.savedByCurrentUser,
+          )
+        : mergeSavedList(paginatedResources),
+    [hasActiveFilters, mergeSavedList, paginatedResources, withSavedState],
   );
-
-  function resetFilters() {
-    setSearchQuery("");
-    setAuthorFilter(ALL_AUTHORS);
-    setSelectedTags([]);
-  }
 
   function handleToggleSave(id: string) {
     const target = resources.find((resource) => resource.id === id);
@@ -120,21 +106,31 @@ export function SavedContent({
           onDismiss={dismissStatus}
         />
 
+        {searchError && (
+          <ResourceStatusBanner
+            message={{ type: "error", text: searchError }}
+            onDismiss={dismissSearchError}
+          />
+        )}
+
         <div className={styles.toolbar}>
-          <input
-            aria-label="Search saved resources by title, author, or keyword"
-            className={styles.searchInput}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Search by title, author, or keyword..."
-            type="search"
-            value={searchQuery}
+          <TokenizedSearchBar
+            onChange={handleSearchChange}
+            onRequestValueSuggestions={handleRequestSuggestions}
+            onSubmit={handleSearchSubmit}
+            placeholder="Search saved resources with filters or keywords..."
+            queryText={queryText}
+            registerGlobalShortcut
+            tokens={tokens}
           />
 
           <div className={styles.filterGroup}>
             <select
               aria-label="Sort resources"
               className={styles.filterSelect}
-              onChange={(event) => setSortBy(event.target.value as SortOption)}
+              onChange={(event) =>
+                setSortBy(event.target.value as SearchSortOption)
+              }
               value={sortBy}
             >
               {SORT_OPTIONS.map((option) => (
@@ -144,27 +140,7 @@ export function SavedContent({
               ))}
             </select>
 
-            <select
-              aria-label="Filter by author"
-              className={styles.filterSelect}
-              onChange={(event) => setAuthorFilter(event.target.value)}
-              value={effectiveAuthor}
-            >
-              <option value={ALL_AUTHORS}>All authors</option>
-              {authors.map((author) => (
-                <option key={author} value={author}>
-                  {author}
-                </option>
-              ))}
-            </select>
-
-            <TagMultiSelect
-              onChange={setSelectedTags}
-              selected={effectiveTags}
-              tags={tags}
-            />
-
-            {hasActiveFilters && (
+            {canReset && (
               <button
                 className={styles.resetButton}
                 onClick={resetFilters}
@@ -177,9 +153,13 @@ export function SavedContent({
           </div>
         </div>
 
-        {visibleResources.length > 0 ? (
-          <div className={styles.grid}>
-            {visibleResources.map((resource) => (
+        <output aria-live="polite" className={styles.srOnly}>
+          {isSearching ? "Searching saved resources..." : ""}
+        </output>
+
+        {resources.length > 0 ? (
+          <div className={cn(styles.grid, isSearching && styles.gridUpdating)}>
+            {resources.map((resource) => (
               <ResourceCard
                 isDeleting={deletingId === resource.id}
                 isSavePending={isSavePending(resource.id)}
@@ -226,7 +206,7 @@ export function SavedContent({
         <LoadMoreButton
           error={loadMoreError}
           hasMore={hasMore}
-          isLoading={isLoadingMore}
+          isLoading={isLoadingMore || isSearching}
           onLoadMore={loadMore}
         />
       </main>

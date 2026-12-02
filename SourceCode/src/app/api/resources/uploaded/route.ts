@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import {
+  buildResourceOrderBy,
+  buildUploadedResourceWhere,
+} from "@/lib/queries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { getFriendlyFileType } from "@/lib/utils";
-import { parsePaginationParams } from "@/lib/validation";
+import {
+  parsePaginationParams,
+  parseResourceSearchParams,
+} from "@/lib/validation";
 
 // GET /api/resources/uploaded
 // Returns all resources uploaded by the currently authenticated user.
@@ -22,10 +29,14 @@ export async function GET(request: Request) {
     }
 
     const { limit, offset } = parsePaginationParams(request);
+    const searchCheck = parseResourceSearchParams(request);
+    if (!searchCheck.ok) {
+      return NextResponse.json({ error: searchCheck.error }, { status: 400 });
+    }
 
     const uploadedRows = await db.resources.findMany({
-      where: { uploaded_by: userId },
-      orderBy: { created_at: "desc" },
+      where: buildUploadedResourceWhere(userId, searchCheck.filters),
+      orderBy: buildResourceOrderBy(searchCheck.filters.sort),
       take: limit,
       skip: offset,
       select: {

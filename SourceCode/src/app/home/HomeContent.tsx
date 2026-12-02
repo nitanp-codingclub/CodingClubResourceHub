@@ -2,23 +2,23 @@
 
 import { ArrowRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialog";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
-import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
-import {
-  ALL_AUTHORS,
-  extractFilterOptions,
-  filterAndSortResources,
-  reconcileFilterSelections,
-  type SortOption,
-} from "@/lib/resourceFilter";
+import { TokenizedSearchBar } from "@/components/search/TokenizedSearchBar";
+import { fetchResourcePage } from "@/lib/api";
 import { useSavedResources } from "@/lib/saved-resources";
+import type {
+  SearchSortOption,
+  StructuredSearchFilters,
+} from "@/lib/searchParser";
 import { useResourceDelete } from "@/lib/useResourceDelete";
+import { useTokenizedSearchController } from "@/lib/useTokenizedSearchController";
+import { cn } from "@/lib/utils";
 import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
@@ -29,10 +29,18 @@ type HomeContentProps = {
   recentResources: ResourceSummary[];
   hasMoreSaved?: boolean;
   hasMoreRecent?: boolean;
+  initialFilters?: StructuredSearchFilters;
 };
 
-const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: "default", label: "Most recent" },
+type HomeCollectionsSnapshot = {
+  saved: ResourceSummary[];
+  recent: ResourceSummary[];
+  hasMoreSaved: boolean;
+  hasMoreRecent: boolean;
+};
+
+const SORT_OPTIONS: { value: SearchSortOption; label: string }[] = [
+  { value: "newest", label: "Most recent" },
   { value: "title-asc", label: "Title A to Z" },
   { value: "title-desc", label: "Title Z to A" },
 ];
@@ -43,8 +51,8 @@ export function HomeContent({
   recentResources,
   hasMoreSaved = false,
   hasMoreRecent = false,
+  initialFilters,
 }: HomeContentProps) {
-  const [searchQuery, setSearchQuery] = useState("");
   const { isSavePending, mergeSavedList, toggleSaved, withSavedState } =
     useSavedResources();
   const {
@@ -54,66 +62,88 @@ export function HomeContent({
     requestDelete,
     dialogProps,
   } = useResourceDelete();
+
+  const initialData = useMemo<HomeCollectionsSnapshot>(
+    () => ({
+      saved: savedResources,
+      recent: recentResources,
+      hasMoreSaved,
+      hasMoreRecent,
+    }),
+    [savedResources, recentResources, hasMoreSaved, hasMoreRecent],
+  );
+
+  const fetchResults = useCallback(
+    async (
+      searchParams: URLSearchParams,
+      signal: AbortSignal,
+    ): Promise<HomeCollectionsSnapshot> => {
+      const [savedPage, recentPage] = await Promise.all([
+        fetchResourcePage("/api/resources/saved", 0, 50, {
+          searchParams,
+          signal,
+        }),
+        fetchResourcePage("/api/resources/recent", 0, 50, {
+          searchParams,
+          signal,
+        }),
+      ]);
+      return {
+        saved: savedPage.items,
+        recent: recentPage.items,
+        hasMoreSaved: savedPage.hasMore,
+        hasMoreRecent: recentPage.hasMore,
+      };
+    },
+    [],
+  );
+
+  const {
+    tokens,
+    queryText,
+    sortBy,
+    setSortBy,
+    results,
+    resultsQueryKey,
+    isSearching,
+    searchError,
+    dismissSearchError,
+    hasActiveFilters,
+    canReset,
+    handleSearchChange,
+    handleSearchSubmit,
+    resetFilters,
+    handleRequestSuggestions,
+  } = useTokenizedSearchController({
+    initialFilters,
+    initialData,
+    fetchResults,
+  });
+
   const saved = useMemo(
-    () => mergeSavedList(savedResources),
-    [mergeSavedList, savedResources],
+    () =>
+      hasActiveFilters
+        ? withSavedState(results.saved).filter(
+            (resource) => resource.savedByCurrentUser,
+          )
+        : mergeSavedList(results.saved),
+    [hasActiveFilters, mergeSavedList, results.saved, withSavedState],
   );
   const recent = useMemo(
-    () => withSavedState(recentResources),
-    [withSavedState, recentResources],
+    () => withSavedState(results.recent),
+    [results.recent, withSavedState],
   );
-  const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState<SortOption>("default");
 
   function toggleSave(id: string) {
     const target = [...saved, ...recent].find((resource) => resource.id === id);
     if (target) void toggleSaved(target);
   }
 
-  const searchableResources = useMemo(
-    () => [...saved, ...recent],
-    [saved, recent],
-  );
-  const { authors, tags } = useMemo(
-    () => extractFilterOptions(searchableResources),
-    [searchableResources],
-  );
-  const { effectiveAuthor, effectiveTags } = useMemo(
-    () => reconcileFilterSelections(authors, tags, authorFilter, selectedTags),
-    [authors, tags, authorFilter, selectedTags],
-  );
-  const visibleSavedResources = useMemo(
-    () =>
-      filterAndSortResources(saved, {
-        query: searchQuery,
-        authorFilter: effectiveAuthor,
-        selectedTags: effectiveTags,
-        sortBy,
-      }),
-    [saved, searchQuery, effectiveAuthor, effectiveTags, sortBy],
-  );
-  const visibleRecentResources = useMemo(
-    () =>
-      filterAndSortResources(recent, {
-        query: searchQuery,
-        authorFilter: effectiveAuthor,
-        selectedTags: effectiveTags,
-        sortBy,
-      }),
-    [recent, searchQuery, effectiveAuthor, effectiveTags, sortBy],
-  );
-  const hasActiveFilters =
-    searchQuery.trim() !== "" ||
-    effectiveAuthor !== ALL_AUTHORS ||
-    effectiveTags.length > 0;
   const firstName = userName?.split(" ")[0];
-
-  function resetFilters() {
-    setSearchQuery("");
-    setAuthorFilter(ALL_AUTHORS);
-    setSelectedTags([]);
-  }
+  const savedHref = resultsQueryKey ? `/saved?${resultsQueryKey}` : "/saved";
+  const recentHref = resultsQueryKey
+    ? `/recently-viewed?${resultsQueryKey}`
+    : "/recently-viewed";
 
   return (
     <div className={styles.page}>
@@ -134,20 +164,30 @@ export function HomeContent({
           onDismiss={dismissStatus}
         />
 
+        {searchError && (
+          <ResourceStatusBanner
+            message={{ type: "error", text: searchError }}
+            onDismiss={dismissSearchError}
+          />
+        )}
+
         <div className={styles.toolbar}>
-          <input
-            aria-label="Search saved and recently viewed resources by title, author, or keyword"
-            className={styles.searchInput}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Search by title, author, or keyword..."
-            type="search"
-            value={searchQuery}
+          <TokenizedSearchBar
+            onChange={handleSearchChange}
+            onRequestValueSuggestions={handleRequestSuggestions}
+            onSubmit={handleSearchSubmit}
+            placeholder="Search saved and recently viewed with filters or keywords..."
+            queryText={queryText}
+            registerGlobalShortcut
+            tokens={tokens}
           />
           <div className={styles.filterGroup}>
             <select
               aria-label="Sort resources"
               className={styles.filterSelect}
-              onChange={(event) => setSortBy(event.target.value as SortOption)}
+              onChange={(event) =>
+                setSortBy(event.target.value as SearchSortOption)
+              }
               value={sortBy}
             >
               {SORT_OPTIONS.map((option) => (
@@ -156,25 +196,7 @@ export function HomeContent({
                 </option>
               ))}
             </select>
-            <select
-              aria-label="Filter by author"
-              className={styles.filterSelect}
-              onChange={(event) => setAuthorFilter(event.target.value)}
-              value={effectiveAuthor}
-            >
-              <option value={ALL_AUTHORS}>All authors</option>
-              {authors.map((author) => (
-                <option key={author} value={author}>
-                  {author}
-                </option>
-              ))}
-            </select>
-            <TagMultiSelect
-              onChange={setSelectedTags}
-              selected={effectiveTags}
-              tags={tags}
-            />
-            {hasActiveFilters && (
+            {canReset && (
               <button
                 className={styles.resetButton}
                 onClick={resetFilters}
@@ -187,6 +209,10 @@ export function HomeContent({
           </div>
         </div>
 
+        <output aria-live="polite" className={styles.srOnly}>
+          {isSearching ? "Searching your resources..." : ""}
+        </output>
+
         <ResourceSection
           deletingId={deletingId}
           emptyMessage={
@@ -194,13 +220,14 @@ export function HomeContent({
               ? "No saved resources match your search."
               : "You haven't saved any resources yet."
           }
-          hasMore={hasMoreSaved}
+          hasMore={results.hasMoreSaved}
           heading="Saved Resources"
-          href="/saved"
+          href={savedHref}
           isSavePending={isSavePending}
+          isUpdating={isSearching}
           onDelete={requestDelete}
           onToggleSave={toggleSave}
-          resources={visibleSavedResources}
+          resources={saved}
         />
         <ResourceSection
           deletingId={deletingId}
@@ -209,13 +236,14 @@ export function HomeContent({
               ? "No recently viewed resources match your search."
               : "Resources you view will show up here."
           }
-          hasMore={hasMoreRecent}
+          hasMore={results.hasMoreRecent}
           heading="Recently Viewed"
-          href="/recently-viewed"
+          href={recentHref}
           isSavePending={isSavePending}
+          isUpdating={isSearching}
           onDelete={requestDelete}
           onToggleSave={toggleSave}
-          resources={visibleRecentResources}
+          resources={recent}
         />
       </main>
       <Footer />
@@ -231,6 +259,7 @@ type ResourceSectionProps = {
   heading: string;
   href: string;
   isSavePending: (id: string) => boolean;
+  isUpdating?: boolean;
   onDelete: (id: string, title?: string) => void;
   onToggleSave: (id: string) => void;
   resources: ResourceSummary[];
@@ -243,6 +272,7 @@ function ResourceSection({
   heading,
   href,
   isSavePending,
+  isUpdating = false,
   onDelete,
   onToggleSave,
   resources,
@@ -260,7 +290,7 @@ function ResourceSection({
         </Link>
       </div>
       {resources.length > 0 ? (
-        <div className={styles.grid}>
+        <div className={cn(styles.grid, isUpdating && styles.gridUpdating)}>
           {resources.map((resource) => (
             <ResourceCard
               isDeleting={deletingId === resource.id}

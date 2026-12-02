@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { GET as listRecentResources } from "@/app/api/resources/recent/route";
 import { GET as listResources } from "@/app/api/resources/route";
+import { GET as listSavedResources } from "@/app/api/resources/saved/route";
 import { GET as getSearchSuggestions } from "@/app/api/resources/suggestions/route";
+import { GET as listUploadedResources } from "@/app/api/resources/uploaded/route";
 import { db } from "@/lib/db";
 import { fetchResourcePageFromDB } from "@/lib/queries";
 import { urlParamsToSearchFilters } from "@/lib/searchParser";
@@ -232,5 +235,133 @@ describe("Phase 2: Discord-style search filtering and autocomplete API", () => {
     expect(fromRes.status).toBe(200);
     const fromData = (await fromRes.json()) as { suggestions: string[] };
     expect(fromData.suggestions).toEqual(["Alice Chen"]);
+  });
+
+  it("supports tokenized search filters and sort across saved, uploaded, recent APIs and SSR queries", async () => {
+    const { viewer, r1Id, r3Id, r4Id, r5Id } = await seedSearchDataset();
+
+    // Add a second owned upload for Carol Viewer so uploaded filtering/sorting can distinguish items.
+    authenticateAsUser(viewer);
+    const r6Id = await createResourceViaApi({
+      title: "Algorithms Review Sheet",
+      tags: ["algorithms", "notes"],
+      files: [makePdfFile("algo-review.pdf")],
+    });
+    await db.resources.update({
+      where: { resource_id: r6Id },
+      data: { created_at: new Date("2026-06-01T10:00:00.000Z") },
+    });
+
+    // Record deterministic recent view timestamps for Carol Viewer across r1 (Alice), r3 (Bob), r5 (Carol).
+    await db.recently_viewed.createMany({
+      data: [
+        {
+          user_id: viewer.user_id,
+          resource_id: r1Id,
+          viewed_at: new Date("2026-06-01T08:00:00.000Z"),
+        },
+        {
+          user_id: viewer.user_id,
+          resource_id: r3Id,
+          viewed_at: new Date("2026-06-02T08:00:00.000Z"),
+        },
+        {
+          user_id: viewer.user_id,
+          resource_id: r5Id,
+          viewed_at: new Date("2026-06-03T08:00:00.000Z"),
+        },
+      ],
+    });
+
+    const queryIds = async (
+      handler: (req: Request) => Promise<Response>,
+      path: string,
+    ) => {
+      const response = await handler(
+        new Request(`http://localhost:3000${path}`),
+      );
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as ListedResource[];
+      return body.map((item) => item.id);
+    };
+
+    // Saved endpoint filtering + sorting + SSR helper
+    expect(
+      await queryIds(listSavedResources, "/api/resources/saved?has=pdf"),
+    ).toEqual([r1Id]);
+    expect(
+      await queryIds(listSavedResources, "/api/resources/saved?sort=title-asc"),
+    ).toEqual([r4Id, r1Id]);
+    expect(
+      await queryIds(listSavedResources, "/api/resources/saved?is=mine"),
+    ).toEqual([]);
+    const ssrSaved = await fetchResourcePageFromDB(
+      "saved",
+      undefined,
+      { userId: viewer.user_id },
+      urlParamsToSearchFilters(new URLSearchParams("tag=cp")),
+    );
+    expect(ssrSaved.items.map((item) => item.id)).toEqual([r4Id]);
+
+    // Uploaded endpoint filtering + ownership isolation + SSR helper
+    expect(
+      await queryIds(listUploadedResources, "/api/resources/uploaded?has=pdf"),
+    ).toEqual([r6Id]);
+    expect(
+      await queryIds(listUploadedResources, "/api/resources/uploaded?tag=sql"),
+    ).toEqual([r5Id]);
+    expect(
+      await queryIds(
+        listUploadedResources,
+        "/api/resources/uploaded?sort=title-desc",
+      ),
+    ).toEqual([r5Id, r6Id]);
+    expect(
+      await queryIds(
+        listUploadedResources,
+        "/api/resources/uploaded?from=Alice",
+      ),
+    ).toEqual([]);
+    const ssrUploaded = await fetchResourcePageFromDB(
+      "uploaded",
+      undefined,
+      { userId: viewer.user_id },
+      urlParamsToSearchFilters(new URLSearchParams("ext=md")),
+    );
+    expect(ssrUploaded.items.map((item) => item.id)).toEqual([r5Id]);
+
+    // Recently viewed endpoint filtering + sorting + SSR helper
+    expect(
+      await queryIds(listRecentResources, "/api/resources/recent?from=Bob"),
+    ).toEqual([r3Id]);
+    expect(
+      await queryIds(
+        listRecentResources,
+        "/api/resources/recent?sort=title-asc",
+      ),
+    ).toEqual([r5Id, r1Id, r3Id]);
+    const ssrRecent = await fetchResourcePageFromDB(
+      "recent",
+      undefined,
+      { userId: viewer.user_id },
+      urlParamsToSearchFilters(new URLSearchParams("has=image")),
+    );
+    expect(ssrRecent.items.map((item) => item.id)).toEqual([r3Id]);
+  });
+
+  it("returns 400 on invalid search parameters across saved, uploaded, and recent APIs", async () => {
+    await authenticateAsNewUser();
+
+    const invalidQuery = "before=2026-02-30";
+    for (const [handler, path] of [
+      [listSavedResources, "/api/resources/saved"],
+      [listUploadedResources, "/api/resources/uploaded"],
+      [listRecentResources, "/api/resources/recent"],
+    ] as const) {
+      const response = await handler(
+        new Request(`http://localhost:3000${path}?${invalidQuery}`),
+      );
+      expect(response.status).toBe(400);
+    }
   });
 });

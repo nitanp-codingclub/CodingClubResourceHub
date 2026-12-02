@@ -291,6 +291,64 @@ export function buildResourceOrderBy(
   return [{ created_at: "desc" }];
 }
 
+function isEmptyWhere(where: Prisma.resourcesWhereInput): boolean {
+  return Object.keys(where).length === 0;
+}
+
+export function buildUploadedResourceWhere(
+  userId: string,
+  filters?: StructuredSearchFilters,
+): Prisma.resourcesWhereInput {
+  const searchWhere = buildResourceSearchWhere(filters, userId);
+  return isEmptyWhere(searchWhere)
+    ? { uploaded_by: userId }
+    : { AND: [{ uploaded_by: userId }, searchWhere] };
+}
+
+export function buildSavedResourceWhere(
+  userId: string,
+  filters?: StructuredSearchFilters,
+): Prisma.saved_resourcesWhereInput {
+  const resourceWhere = buildResourceSearchWhere(filters, userId);
+  return isEmptyWhere(resourceWhere)
+    ? { user_id: userId }
+    : { user_id: userId, resources: resourceWhere };
+}
+
+export function buildSavedResourceOrderBy(
+  sort?: SearchSortOption,
+): Prisma.saved_resourcesOrderByWithRelationInput[] {
+  if (sort === "title-asc") {
+    return [{ resources: { title: "asc" } }, { saved_at: "desc" }];
+  }
+  if (sort === "title-desc") {
+    return [{ resources: { title: "desc" } }, { saved_at: "desc" }];
+  }
+  return [{ saved_at: "desc" }];
+}
+
+export function buildRecentResourceWhere(
+  userId: string,
+  filters?: StructuredSearchFilters,
+): Prisma.recently_viewedWhereInput {
+  const resourceWhere = buildResourceSearchWhere(filters, userId);
+  return isEmptyWhere(resourceWhere)
+    ? { user_id: userId }
+    : { user_id: userId, resources: resourceWhere };
+}
+
+export function buildRecentResourceOrderBy(
+  sort?: SearchSortOption,
+): Prisma.recently_viewedOrderByWithRelationInput[] {
+  if (sort === "title-asc") {
+    return [{ resources: { title: "asc" } }, { viewed_at: "desc" }];
+  }
+  if (sort === "title-desc") {
+    return [{ resources: { title: "desc" } }, { viewed_at: "desc" }];
+  }
+  return [{ viewed_at: "desc" }];
+}
+
 function rankSuggestionMatches(
   names: string[],
   query: string,
@@ -422,8 +480,8 @@ export async function fetchResourcePageFromDB(
 
   if (kind === "saved") {
     const rows = await db.saved_resources.findMany({
-      where: { user_id: currentUserId },
-      orderBy: { saved_at: "desc" },
+      where: buildSavedResourceWhere(currentUserId, filters),
+      orderBy: buildSavedResourceOrderBy(filters?.sort),
       take: take + 1,
       skip,
       select: {
@@ -468,8 +526,8 @@ export async function fetchResourcePageFromDB(
 
   if (kind === "recent") {
     const rows = await db.recently_viewed.findMany({
-      where: { user_id: currentUserId },
-      orderBy: { viewed_at: "desc" },
+      where: buildRecentResourceWhere(currentUserId, filters),
+      orderBy: buildRecentResourceOrderBy(filters?.sort),
       take: take + 1,
       skip,
       select: {
@@ -517,8 +575,8 @@ export async function fetchResourcePageFromDB(
   }
 
   const rows = await db.resources.findMany({
-    where: { uploaded_by: currentUserId },
-    orderBy: { created_at: "desc" },
+    where: buildUploadedResourceWhere(currentUserId, filters),
+    orderBy: buildResourceOrderBy(filters?.sort),
     take: take + 1,
     skip,
     select: {

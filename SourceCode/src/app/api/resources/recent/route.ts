@@ -3,12 +3,19 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import {
+  buildRecentResourceOrderBy,
+  buildRecentResourceWhere,
+} from "@/lib/queries";
+import {
   checkRateLimit,
   isModeratorEmail,
   rateLimitResponse,
 } from "@/lib/rateLimit";
 import { getFriendlyFileType } from "@/lib/utils";
-import { parsePaginationParams } from "@/lib/validation";
+import {
+  parsePaginationParams,
+  parseResourceSearchParams,
+} from "@/lib/validation";
 
 // GET /api/resources/recent
 // Returns recently viewed resources for the currently authenticated user.
@@ -30,10 +37,14 @@ export async function GET(request: Request) {
     }
 
     const { limit, offset } = parsePaginationParams(request);
+    const searchCheck = parseResourceSearchParams(request);
+    if (!searchCheck.ok) {
+      return NextResponse.json({ error: searchCheck.error }, { status: 400 });
+    }
 
     const recentRows = await db.recently_viewed.findMany({
-      where: { user_id: userId },
-      orderBy: { viewed_at: "desc" },
+      where: buildRecentResourceWhere(userId, searchCheck.filters),
+      orderBy: buildRecentResourceOrderBy(searchCheck.filters.sort),
       take: limit,
       skip: offset,
       select: {
