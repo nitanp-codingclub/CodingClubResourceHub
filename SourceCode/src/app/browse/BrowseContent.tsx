@@ -2,7 +2,7 @@
 
 import { ArrowRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -10,23 +10,29 @@ import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialo
 import { LoadMoreButton } from "@/components/resources/LoadMoreButton";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
-import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
-import {
-  ALL_AUTHORS,
-  extractFilterOptions,
-  filterAndSortResources,
-  reconcileFilterSelections,
-  type SortOption,
-} from "@/lib/resourceFilter";
+import { TokenizedSearchBar } from "@/components/search/TokenizedSearchBar";
+import { fetchResourcePage, fetchSearchSuggestions } from "@/lib/api";
 import { useSavedResources } from "@/lib/saved-resources";
+import {
+  buildBrowseSearchFilters,
+  createEmptySearchFilters,
+  type SearchSortOption,
+  type SearchToken,
+  type StructuredSearchFilters,
+  searchFiltersToUrlParams,
+  structuredFiltersToTokens,
+} from "@/lib/searchParser";
 import { usePaginatedResources } from "@/lib/usePaginatedResources";
 import { useResourceDelete } from "@/lib/useResourceDelete";
+import { cn } from "@/lib/utils";
 import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
 
-const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: "default", label: "Newest first" },
+const SEARCH_DEBOUNCE_MS = 200;
+
+const SORT_OPTIONS: { value: SearchSortOption; label: string }[] = [
+  { value: "newest", label: "Newest first" },
   { value: "title-asc", label: "Title A to Z" },
   { value: "title-desc", label: "Title Z to A" },
 ];
@@ -34,20 +40,74 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 type BrowseContentProps = {
   initialResources: ResourceSummary[];
   initialHasMore?: boolean;
+  initialFilters?: StructuredSearchFilters;
+};
+
+type BrowseResultsState = {
+  resources: ResourceSummary[];
+  hasMore: boolean;
+  queryKey: string;
+  searchParams: URLSearchParams;
 };
 
 export function BrowseContent({
   initialResources,
   initialHasMore = false,
+  initialFilters,
 }: BrowseContentProps) {
+  const resolvedInitialFilters = useMemo(
+    () => initialFilters ?? createEmptySearchFilters(),
+    [initialFilters],
+  );
+  const initialParsed = useMemo(
+    () => structuredFiltersToTokens(resolvedInitialFilters),
+    [resolvedInitialFilters],
+  );
+  const initialSort: SearchSortOption = resolvedInitialFilters.sort ?? "newest";
+  const initialSearchParams = useMemo(
+    () => searchFiltersToUrlParams(resolvedInitialFilters),
+    [resolvedInitialFilters],
+  );
+  const initialQueryKey = initialSearchParams.toString();
+
   const { isSavePending, toggleSaved, withSavedState } = useSavedResources();
+  const [tokens, setTokens] = useState<SearchToken[]>(initialParsed.tokens);
+  const [queryText, setQueryText] = useState(initialParsed.freeText);
+  const [sortBy, setSortBy] = useState<SearchSortOption>(initialSort);
+  const [resultsState, setResultsState] = useState<BrowseResultsState>(() => ({
+    resources: initialResources,
+    hasMore: initialHasMore,
+    queryKey: initialQueryKey,
+    searchParams: initialSearchParams,
+  }));
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const searchRequestIdRef = useRef(0);
+  const lastRequestedKeyRef = useRef(initialQueryKey);
+  const prevTokensKeyRef = useRef(JSON.stringify(initialParsed.tokens));
+  const prevSortRef = useRef<SearchSortOption>(initialSort);
+  const prevSsrResourcesRef = useRef(initialResources);
+  const prevSsrKeyRef = useRef(initialQueryKey);
+
   const {
     items: paginatedResources,
     hasMore,
     isLoadingMore,
     loadMoreError,
     loadMore,
-  } = usePaginatedResources(initialResources, initialHasMore, "/api/resources");
+  } = usePaginatedResources(
+    resultsState.resources,
+    resultsState.hasMore,
+    "/api/resources",
+    50,
+    {
+      searchParams: resultsState.searchParams,
+      queryKey: resultsState.queryKey,
+    },
+  );
   const {
     deletingId,
     statusMessage,
@@ -55,44 +115,197 @@ export function BrowseContent({
     requestDelete,
     dialogProps,
   } = useResourceDelete();
+
   const resources = useMemo(
     () => withSavedState(paginatedResources),
     [withSavedState, paginatedResources],
   );
-  const [searchQuery, setSearchQuery] = useState("");
-  const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState<SortOption>("title-asc");
 
-  const { authors, tags } = useMemo(
-    () => extractFilterOptions(resources),
-    [resources],
-  );
-  const { effectiveAuthor, effectiveTags } = useMemo(
-    () => reconcileFilterSelections(authors, tags, authorFilter, selectedTags),
-    [authors, tags, authorFilter, selectedTags],
-  );
+  // Sync state when SSR props change (e.g. router.refresh() after deletion or header link navigation).
+  useEffect(() => {
+    if (
+      prevSsrResourcesRef.current === initialResources &&
+      prevSsrKeyRef.current === initialQueryKey
+    ) {
+      return;
+    }
 
-  const hasActiveFilters =
-    searchQuery.trim() !== "" ||
-    effectiveAuthor !== ALL_AUTHORS ||
-    effectiveTags.length > 0;
+    prevSsrResourcesRef.current = initialResources;
+    prevSsrKeyRef.current = initialQueryKey;
 
-  const visibleResources = useMemo(
-    () =>
-      filterAndSortResources(resources, {
-        query: searchQuery,
-        authorFilter: effectiveAuthor,
-        selectedTags: effectiveTags,
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
+
+    setTokens(initialParsed.tokens);
+    setQueryText(initialParsed.freeText);
+    setSortBy(initialSort);
+    prevTokensKeyRef.current = JSON.stringify(initialParsed.tokens);
+    prevSortRef.current = initialSort;
+    lastRequestedKeyRef.current = initialQueryKey;
+    setSearchError(null);
+    setIsSearching(false);
+    setResultsState({
+      resources: initialResources,
+      hasMore: initialHasMore,
+      queryKey: initialQueryKey,
+      searchParams: initialSearchParams,
+    });
+  }, [
+    initialHasMore,
+    initialParsed.freeText,
+    initialParsed.tokens,
+    initialQueryKey,
+    initialResources,
+    initialSearchParams,
+    initialSort,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      searchAbortRef.current?.abort();
+    };
+  }, []);
+
+  const runSearch = useCallback(async (filters: StructuredSearchFilters) => {
+    const nextParams = searchFiltersToUrlParams(filters);
+    const nextKey = nextParams.toString();
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    searchAbortRef.current?.abort();
+
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    const requestId = ++searchRequestIdRef.current;
+    lastRequestedKeyRef.current = nextKey;
+
+    if (typeof window !== "undefined") {
+      const nextUrl = nextKey ? `/browse?${nextKey}` : "/browse";
+      if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+        window.history.replaceState(null, "", nextUrl);
+      }
+    }
+
+    setIsSearching(true);
+    setSearchError(null);
+
+    try {
+      const page = await fetchResourcePage("/api/resources", 0, 50, {
+        searchParams: nextParams,
+        signal: controller.signal,
+      });
+      if (
+        controller.signal.aborted ||
+        searchRequestIdRef.current !== requestId
+      ) {
+        return;
+      }
+      setResultsState({
+        resources: page.items,
+        hasMore: page.hasMore,
+        queryKey: nextKey,
+        searchParams: nextParams,
+      });
+    } catch (error) {
+      if (
+        controller.signal.aborted ||
+        (error instanceof DOMException && error.name === "AbortError")
+      ) {
+        return;
+      }
+      if (searchRequestIdRef.current === requestId) {
+        setSearchError(
+          error instanceof Error
+            ? error.message
+            : "Failed to load matching resources.",
+        );
+      }
+    } finally {
+      if (searchRequestIdRef.current === requestId) {
+        setIsSearching(false);
+      }
+    }
+  }, []);
+
+  // Live query sync: immediate for token pill and sort changes, debounced for free text.
+  useEffect(() => {
+    const tokensKey = JSON.stringify(tokens);
+    const liveFilters = buildBrowseSearchFilters(
+      tokens,
+      queryText,
+      sortBy,
+      false,
+    );
+    const liveKey = searchFiltersToUrlParams(liveFilters).toString();
+
+    const tokensOrSortChanged =
+      prevTokensKeyRef.current !== tokensKey || prevSortRef.current !== sortBy;
+    prevTokensKeyRef.current = tokensKey;
+    prevSortRef.current = sortBy;
+
+    if (liveKey === lastRequestedKeyRef.current) {
+      return;
+    }
+
+    if (tokensOrSortChanged) {
+      void runSearch(liveFilters);
+      return;
+    }
+
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      void runSearch(liveFilters);
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [tokens, queryText, sortBy, runSearch]);
+
+  const handleSubmit = useCallback(
+    (finalTokens: SearchToken[], finalFreeText: string) => {
+      const committedFilters = buildBrowseSearchFilters(
+        finalTokens,
+        finalFreeText,
         sortBy,
-      }),
-    [resources, searchQuery, effectiveAuthor, effectiveTags, sortBy],
+        true,
+      );
+      prevTokensKeyRef.current = JSON.stringify(finalTokens);
+      prevSortRef.current = sortBy;
+      void runSearch(committedFilters);
+    },
+    [sortBy, runSearch],
   );
+
+  const handleRequestSuggestions = useCallback(
+    (key: "tag" | "from", query: string, signal: AbortSignal) =>
+      fetchSearchSuggestions(key, query, signal, 10),
+    [],
+  );
+
+  const hasActiveFilters = tokens.length > 0 || queryText.trim() !== "";
+  const canReset = hasActiveFilters || sortBy !== "newest";
 
   function resetFilters() {
-    setSearchQuery("");
-    setAuthorFilter(ALL_AUTHORS);
-    setSelectedTags([]);
+    const emptyFilters = createEmptySearchFilters();
+    setTokens([]);
+    setQueryText("");
+    setSortBy("newest");
+    prevTokensKeyRef.current = "[]";
+    prevSortRef.current = "newest";
+    void runSearch(emptyFilters);
   }
 
   function handleToggleSave(id: string) {
@@ -117,21 +330,33 @@ export function BrowseContent({
           onDismiss={dismissStatus}
         />
 
+        {searchError && (
+          <ResourceStatusBanner
+            message={{ type: "error", text: searchError }}
+            onDismiss={() => setSearchError(null)}
+          />
+        )}
+
         <div className={styles.toolbar}>
-          <input
-            aria-label="Search resources by title, author, or keyword"
-            className={styles.searchInput}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Search by title, author, or keyword..."
-            type="search"
-            value={searchQuery}
+          <TokenizedSearchBar
+            onChange={(nextTokens, nextQueryText) => {
+              setTokens(nextTokens);
+              setQueryText(nextQueryText);
+            }}
+            onRequestValueSuggestions={handleRequestSuggestions}
+            onSubmit={handleSubmit}
+            queryText={queryText}
+            registerGlobalShortcut
+            tokens={tokens}
           />
 
           <div className={styles.filterGroup}>
             <select
               aria-label="Sort resources"
               className={styles.filterSelect}
-              onChange={(event) => setSortBy(event.target.value as SortOption)}
+              onChange={(event) =>
+                setSortBy(event.target.value as SearchSortOption)
+              }
               value={sortBy}
             >
               {SORT_OPTIONS.map((option) => (
@@ -141,27 +366,7 @@ export function BrowseContent({
               ))}
             </select>
 
-            <select
-              aria-label="Filter by author"
-              className={styles.filterSelect}
-              onChange={(event) => setAuthorFilter(event.target.value)}
-              value={effectiveAuthor}
-            >
-              <option value={ALL_AUTHORS}>All authors</option>
-              {authors.map((author) => (
-                <option key={author} value={author}>
-                  {author}
-                </option>
-              ))}
-            </select>
-
-            <TagMultiSelect
-              onChange={setSelectedTags}
-              selected={effectiveTags}
-              tags={tags}
-            />
-
-            {hasActiveFilters && (
+            {canReset && (
               <button
                 className={styles.resetButton}
                 onClick={resetFilters}
@@ -174,9 +379,13 @@ export function BrowseContent({
           </div>
         </div>
 
-        {visibleResources.length > 0 ? (
-          <div className={styles.grid}>
-            {visibleResources.map((resource) => (
+        <output aria-live="polite" className={styles.srOnly}>
+          {isSearching ? "Searching resources..." : ""}
+        </output>
+
+        {resources.length > 0 ? (
+          <div className={cn(styles.grid, isSearching && styles.gridUpdating)}>
+            {resources.map((resource) => (
               <ResourceCard
                 isDeleting={deletingId === resource.id}
                 isSavePending={isSavePending(resource.id)}
@@ -223,7 +432,7 @@ export function BrowseContent({
         <LoadMoreButton
           error={loadMoreError}
           hasMore={hasMore}
-          isLoading={isLoadingMore}
+          isLoading={isLoadingMore || isSearching}
           onLoadMore={loadMore}
         />
       </main>
