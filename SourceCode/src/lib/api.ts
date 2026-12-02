@@ -18,9 +18,10 @@ export async function fetchResourcePage(
   offset: number,
   limit = 50,
 ): Promise<{ items: ResourceSummary[]; hasMore: boolean }> {
-  const requestLimit = Math.min(100, Math.max(1, limit) + 1);
+  const effectiveLimit = Math.min(99, Math.max(1, Math.trunc(limit)));
+  const requestLimit = effectiveLimit + 1;
   const response = await fetch(
-    `${endpoint}?limit=${requestLimit}&offset=${Math.max(0, offset)}`,
+    `${endpoint}?limit=${requestLimit}&offset=${Math.max(0, Math.trunc(offset))}`,
     { cache: "no-store" },
   );
   if (!response.ok) {
@@ -31,9 +32,9 @@ export async function fetchResourcePage(
     );
   }
   const rows = (await response.json()) as ResourceSummary[];
-  const hasMore = rows.length > limit;
+  const hasMore = rows.length > effectiveLimit;
   return {
-    items: hasMore ? rows.slice(0, limit) : rows,
+    items: hasMore ? rows.slice(0, effectiveLimit) : rows,
     hasMore,
   };
 }

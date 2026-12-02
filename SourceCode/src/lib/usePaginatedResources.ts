@@ -11,16 +11,25 @@ export function usePaginatedResources(
   endpoint: ResourcePageEndpoint,
   pageSize = 50,
 ) {
+  const effectivePageSize = Math.min(99, Math.max(1, Math.trunc(pageSize)));
   const [extraResources, setExtraResources] = useState<ResourceSummary[]>([]);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
+  const prevInitialRef = useRef(initialResources);
 
-  // Sync extra pages when initial server data changes (e.g. after router.refresh).
+  // Reconcile when initial server data changes (e.g. after router.refresh).
   useEffect(() => {
+    if (prevInitialRef.current !== initialResources) {
+      prevInitialRef.current = initialResources;
+      setExtraResources([]);
+      setHasMore(initialHasMore);
+      setLoadMoreError(null);
+      return;
+    }
     setHasMore((prev) => (extraResources.length === 0 ? initialHasMore : prev));
-  }, [initialHasMore, extraResources.length]);
+  }, [initialResources, initialHasMore, extraResources.length]);
 
   const items = useMemo(() => {
     const seen = new Set<string>();
@@ -40,7 +49,11 @@ export function usePaginatedResources(
     setLoadMoreError(null);
 
     try {
-      const next = await fetchResourcePage(endpoint, items.length, pageSize);
+      const next = await fetchResourcePage(
+        endpoint,
+        items.length,
+        effectivePageSize,
+      );
       setExtraResources((current) => [...current, ...next.items]);
       setHasMore(next.hasMore);
     } catch (error) {
@@ -53,7 +66,7 @@ export function usePaginatedResources(
       inFlightRef.current = false;
       setIsLoadingMore(false);
     }
-  }, [endpoint, hasMore, items.length, pageSize]);
+  }, [endpoint, hasMore, items.length, effectivePageSize]);
 
   return {
     items,

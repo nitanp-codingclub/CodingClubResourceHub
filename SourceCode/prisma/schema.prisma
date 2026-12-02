@@ -49,6 +49,7 @@ model resource_files {
   resources   resources @relation(fields: [resource_id], references: [resource_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_files_resource")
 
   @@index([resource_id], map: "idx_resource_files_resource_id")
+  @@index([storage_key], map: "idx_resource_files_storage_key")
 }
 
 model resource_tags {

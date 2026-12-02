@@ -20,6 +20,8 @@ type HomeContentProps = {
   userName?: string;
   savedResources: ResourceSummary[];
   recentResources: ResourceSummary[];
+  hasMoreSaved?: boolean;
+  hasMoreRecent?: boolean;
 };
 
 type SortOption = "title-asc" | "title-desc";
@@ -34,6 +36,8 @@ export function HomeContent({
   userName,
   savedResources,
   recentResources,
+  hasMoreSaved = false,
+  hasMoreRecent = false,
 }: HomeContentProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const { mergeSavedList, toggleSaved, withSavedState } = useSavedResources();
@@ -193,6 +197,7 @@ export function HomeContent({
               ? "No saved resources match your search."
               : "You haven't saved any resources yet."
           }
+          hasMore={hasMoreSaved}
           heading="Saved Resources"
           href="/saved"
           onDelete={requestDelete}
@@ -206,6 +211,7 @@ export function HomeContent({
               ? "No recently viewed resources match your search."
               : "Resources you view will show up here."
           }
+          hasMore={hasMoreRecent}
           heading="Recently Viewed"
           href="/recently-viewed"
           onDelete={requestDelete}
@@ -246,6 +252,7 @@ function filterResources(
 type ResourceSectionProps = {
   deletingId: string | null;
   emptyMessage: string;
+  hasMore?: boolean;
   heading: string;
   href: string;
   onDelete: (id: string, title?: string) => void;
@@ -256,6 +263,7 @@ type ResourceSectionProps = {
 function ResourceSection({
   deletingId,
   emptyMessage,
+  hasMore = false,
   heading,
   href,
   onDelete,
@@ -270,7 +278,8 @@ function ResourceSection({
           {heading}
         </h2>
         <Link className={styles.viewAll} href={href}>
-          View all <ArrowRight aria-hidden="true" size={15} strokeWidth={1.8} />
+          {hasMore ? "View all (showing latest)" : "View all"}{" "}
+          <ArrowRight aria-hidden="true" size={15} strokeWidth={1.8} />
         </Link>
       </div>
       {resources.length > 0 ? (

@@ -1,8 +1,5 @@
 import { requireAuthenticatedSession } from "@/lib/authGuard";
-import {
-  fetchRecentlyViewedResourcesFromDB,
-  fetchSavedResourcesFromDB,
-} from "@/lib/queries";
+import { fetchResourcePageFromDB } from "@/lib/queries";
 
 import { HomeContent } from "./HomeContent";
 
@@ -10,15 +7,17 @@ export default async function HomePage() {
   const session = await requireAuthenticatedSession();
   const userName = session.user?.name ?? undefined;
 
-  const [savedResources, recentResources] = await Promise.all([
-    fetchSavedResourcesFromDB(),
-    fetchRecentlyViewedResourcesFromDB(),
+  const [savedPage, recentPage] = await Promise.all([
+    fetchResourcePageFromDB("saved"),
+    fetchResourcePageFromDB("recent"),
   ]);
 
   return (
     <HomeContent
-      recentResources={recentResources}
-      savedResources={savedResources}
+      hasMoreRecent={recentPage.hasMore}
+      hasMoreSaved={savedPage.hasMore}
+      recentResources={recentPage.items}
+      savedResources={savedPage.items}
       userName={userName}
     />
   );

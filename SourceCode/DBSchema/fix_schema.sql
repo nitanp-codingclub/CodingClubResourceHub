@@ -38,6 +38,9 @@ CREATE INDEX IF NOT EXISTS idx_resources_folder_id
 CREATE INDEX IF NOT EXISTS idx_resource_files_resource_id
     ON resource_files (resource_id);
 
+CREATE INDEX IF NOT EXISTS idx_resource_files_storage_key
+    ON resource_files (storage_key);
+
 CREATE INDEX IF NOT EXISTS idx_external_links_resource_id
     ON external_links (resource_id);
 
