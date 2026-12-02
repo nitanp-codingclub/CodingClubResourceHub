@@ -11,6 +11,12 @@ import { LoadMoreButton } from "@/components/resources/LoadMoreButton";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
+import {
+  extractFilterOptions,
+  filterAndSortResources,
+  reconcileFilterSelections,
+  type SortOption,
+} from "@/lib/resourceFilter";
 import { useSavedResources } from "@/lib/saved-resources";
 import { usePaginatedResources } from "@/lib/usePaginatedResources";
 import { useResourceDelete } from "@/lib/useResourceDelete";
@@ -18,9 +24,8 @@ import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
 
-type SortOption = "title-asc" | "title-desc";
-
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: "default", label: "Newest first" },
   { value: "title-asc", label: "Title A to Z" },
   { value: "title-desc", label: "Title Z to A" },
 ];
@@ -64,35 +69,25 @@ export function UploadedContent({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>("title-asc");
 
-  const tags = useMemo(() => {
-    const unique = new Set(resources.flatMap((resource) => resource.tags));
-    return Array.from(unique).sort((a, b) => a.localeCompare(b));
-  }, [resources]);
+  const { tags } = useMemo(() => extractFilterOptions(resources), [resources]);
+  const { effectiveTags } = useMemo(
+    () => reconcileFilterSelections([], tags, "", selectedTags),
+    [tags, selectedTags],
+  );
 
-  const hasActiveFilters = searchQuery.trim() !== "" || selectedTags.length > 0;
+  const hasActiveFilters =
+    searchQuery.trim() !== "" || effectiveTags.length > 0;
 
-  const visibleResources = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-
-    const filtered = resources.filter((resource) => {
-      const matchesQuery =
-        query === "" ||
-        resource.title.toLowerCase().includes(query) ||
-        resource.tags.some((tag) => tag.toLowerCase().includes(query));
-
-      const matchesTag = selectedTags.every((tag) =>
-        resource.tags.includes(tag),
-      );
-
-      return matchesQuery && matchesTag;
-    });
-
-    return [...filtered].sort((a, b) =>
-      sortBy === "title-asc"
-        ? a.title.localeCompare(b.title)
-        : b.title.localeCompare(a.title),
-    );
-  }, [resources, searchQuery, selectedTags, sortBy]);
+  const visibleResources = useMemo(
+    () =>
+      filterAndSortResources(resources, {
+        query: searchQuery,
+        selectedTags: effectiveTags,
+        sortBy,
+        includeAuthorInQuery: false,
+      }),
+    [resources, searchQuery, effectiveTags, sortBy],
+  );
 
   function resetFilters() {
     setSearchQuery("");
@@ -164,7 +159,7 @@ export function UploadedContent({
 
               <TagMultiSelect
                 onChange={setSelectedTags}
-                selected={selectedTags}
+                selected={effectiveTags}
                 tags={tags}
               />
 

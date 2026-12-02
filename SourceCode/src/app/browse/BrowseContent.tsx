@@ -11,6 +11,13 @@ import { LoadMoreButton } from "@/components/resources/LoadMoreButton";
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
+import {
+  ALL_AUTHORS,
+  extractFilterOptions,
+  filterAndSortResources,
+  reconcileFilterSelections,
+  type SortOption,
+} from "@/lib/resourceFilter";
 import { useSavedResources } from "@/lib/saved-resources";
 import { usePaginatedResources } from "@/lib/usePaginatedResources";
 import { useResourceDelete } from "@/lib/useResourceDelete";
@@ -18,14 +25,11 @@ import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./page.module.css";
 
-type SortOption = "title-asc" | "title-desc";
-
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: "default", label: "Newest first" },
   { value: "title-asc", label: "Title A to Z" },
   { value: "title-desc", label: "Title Z to A" },
 ];
-
-const ALL_AUTHORS = "__all_authors__";
 
 type BrowseContentProps = {
   initialResources: ResourceSummary[];
@@ -60,48 +64,30 @@ export function BrowseContent({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>("title-asc");
 
-  const authors = useMemo(() => {
-    const unique = new Set(resources.map((resource) => resource.author));
-    return Array.from(unique).sort((a, b) => a.localeCompare(b));
-  }, [resources]);
-
-  const tags = useMemo(() => {
-    const unique = new Set(resources.flatMap((resource) => resource.tags));
-    return Array.from(unique).sort((a, b) => a.localeCompare(b));
-  }, [resources]);
+  const { authors, tags } = useMemo(
+    () => extractFilterOptions(resources),
+    [resources],
+  );
+  const { effectiveAuthor, effectiveTags } = useMemo(
+    () => reconcileFilterSelections(authors, tags, authorFilter, selectedTags),
+    [authors, tags, authorFilter, selectedTags],
+  );
 
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
-    authorFilter !== ALL_AUTHORS ||
-    selectedTags.length > 0;
+    effectiveAuthor !== ALL_AUTHORS ||
+    effectiveTags.length > 0;
 
-  const visibleResources = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-
-    const filtered = resources.filter((resource) => {
-      const matchesQuery =
-        query === "" ||
-        resource.title.toLowerCase().includes(query) ||
-        resource.author.toLowerCase().includes(query) ||
-        resource.tags.some((tag) => tag.toLowerCase().includes(query));
-
-      const matchesAuthor =
-        authorFilter === ALL_AUTHORS || resource.author === authorFilter;
-
-      // Multi-tag filtering: a resource must have every selected tag.
-      const matchesTag = selectedTags.every((tag) =>
-        resource.tags.includes(tag),
-      );
-
-      return matchesQuery && matchesAuthor && matchesTag;
-    });
-
-    return [...filtered].sort((a, b) =>
-      sortBy === "title-asc"
-        ? a.title.localeCompare(b.title)
-        : b.title.localeCompare(a.title),
-    );
-  }, [resources, searchQuery, authorFilter, selectedTags, sortBy]);
+  const visibleResources = useMemo(
+    () =>
+      filterAndSortResources(resources, {
+        query: searchQuery,
+        authorFilter: effectiveAuthor,
+        selectedTags: effectiveTags,
+        sortBy,
+      }),
+    [resources, searchQuery, effectiveAuthor, effectiveTags, sortBy],
+  );
 
   function resetFilters() {
     setSearchQuery("");
@@ -168,7 +154,7 @@ export function BrowseContent({
               aria-label="Filter by author"
               className={styles.filterSelect}
               onChange={(event) => setAuthorFilter(event.target.value)}
-              value={authorFilter}
+              value={effectiveAuthor}
             >
               <option value={ALL_AUTHORS}>All authors</option>
               {authors.map((author) => (
@@ -180,7 +166,7 @@ export function BrowseContent({
 
             <TagMultiSelect
               onChange={setSelectedTags}
-              selected={selectedTags}
+              selected={effectiveTags}
               tags={tags}
             />
 

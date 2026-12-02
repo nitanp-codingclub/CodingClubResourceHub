@@ -10,6 +10,13 @@ import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialo
 import { ResourceCard } from "@/components/resources/ResourceCard";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
 import { TagMultiSelect } from "@/components/resources/TagMultiSelect";
+import {
+  ALL_AUTHORS,
+  extractFilterOptions,
+  filterAndSortResources,
+  reconcileFilterSelections,
+  type SortOption,
+} from "@/lib/resourceFilter";
 import { useSavedResources } from "@/lib/saved-resources";
 import { useResourceDelete } from "@/lib/useResourceDelete";
 import type { ResourceSummary } from "@/types/resource";
@@ -24,10 +31,8 @@ type HomeContentProps = {
   hasMoreRecent?: boolean;
 };
 
-type SortOption = "title-asc" | "title-desc";
-
-const ALL_AUTHORS = "__all_authors__";
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: "default", label: "Most recent" },
   { value: "title-asc", label: "Title A to Z" },
   { value: "title-desc", label: "Title Z to A" },
 ];
@@ -59,58 +64,49 @@ export function HomeContent({
   );
   const [authorFilter, setAuthorFilter] = useState(ALL_AUTHORS);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState<SortOption>("title-asc");
+  const [sortBy, setSortBy] = useState<SortOption>("default");
 
   function toggleSave(id: string) {
     const target = [...saved, ...recent].find((resource) => resource.id === id);
     if (target) void toggleSaved(target);
   }
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
   const searchableResources = useMemo(
     () => [...saved, ...recent],
     [saved, recent],
   );
-  const authors = useMemo(
-    () =>
-      Array.from(
-        new Set(searchableResources.map((resource) => resource.author)),
-      ).sort((a, b) => a.localeCompare(b)),
+  const { authors, tags } = useMemo(
+    () => extractFilterOptions(searchableResources),
     [searchableResources],
   );
-  const tags = useMemo(
-    () =>
-      Array.from(
-        new Set(searchableResources.flatMap((resource) => resource.tags)),
-      ).sort((a, b) => a.localeCompare(b)),
-    [searchableResources],
+  const { effectiveAuthor, effectiveTags } = useMemo(
+    () => reconcileFilterSelections(authors, tags, authorFilter, selectedTags),
+    [authors, tags, authorFilter, selectedTags],
   );
   const visibleSavedResources = useMemo(
     () =>
-      filterResources(
-        saved,
-        normalizedQuery,
-        authorFilter,
-        selectedTags,
+      filterAndSortResources(saved, {
+        query: searchQuery,
+        authorFilter: effectiveAuthor,
+        selectedTags: effectiveTags,
         sortBy,
-      ),
-    [saved, normalizedQuery, authorFilter, selectedTags, sortBy],
+      }),
+    [saved, searchQuery, effectiveAuthor, effectiveTags, sortBy],
   );
   const visibleRecentResources = useMemo(
     () =>
-      filterResources(
-        recent,
-        normalizedQuery,
-        authorFilter,
-        selectedTags,
+      filterAndSortResources(recent, {
+        query: searchQuery,
+        authorFilter: effectiveAuthor,
+        selectedTags: effectiveTags,
         sortBy,
-      ),
-    [recent, normalizedQuery, authorFilter, selectedTags, sortBy],
+      }),
+    [recent, searchQuery, effectiveAuthor, effectiveTags, sortBy],
   );
   const hasActiveFilters =
-    normalizedQuery !== "" ||
-    authorFilter !== ALL_AUTHORS ||
-    selectedTags.length > 0;
+    searchQuery.trim() !== "" ||
+    effectiveAuthor !== ALL_AUTHORS ||
+    effectiveTags.length > 0;
   const firstName = userName?.split(" ")[0];
 
   function resetFilters() {
@@ -164,7 +160,7 @@ export function HomeContent({
               aria-label="Filter by author"
               className={styles.filterSelect}
               onChange={(event) => setAuthorFilter(event.target.value)}
-              value={authorFilter}
+              value={effectiveAuthor}
             >
               <option value={ALL_AUTHORS}>All authors</option>
               {authors.map((author) => (
@@ -175,7 +171,7 @@ export function HomeContent({
             </select>
             <TagMultiSelect
               onChange={setSelectedTags}
-              selected={selectedTags}
+              selected={effectiveTags}
               tags={tags}
             />
             {hasActiveFilters && (
@@ -226,30 +222,6 @@ export function HomeContent({
       <DeleteResourceDialog {...dialogProps} />
     </div>
   );
-}
-
-function filterResources(
-  resources: ResourceSummary[],
-  query: string,
-  authorFilter: string,
-  selectedTags: string[],
-  sortBy: SortOption,
-) {
-  return resources
-    .filter(
-      (resource) =>
-        (query === "" ||
-          resource.title.toLowerCase().includes(query) ||
-          resource.author.toLowerCase().includes(query) ||
-          resource.tags.some((tag) => tag.toLowerCase().includes(query))) &&
-        (authorFilter === ALL_AUTHORS || resource.author === authorFilter) &&
-        selectedTags.every((tag) => resource.tags.includes(tag)),
-    )
-    .sort((a, b) =>
-      sortBy === "title-asc"
-        ? a.title.localeCompare(b.title)
-        : b.title.localeCompare(a.title),
-    );
 }
 
 type ResourceSectionProps = {
