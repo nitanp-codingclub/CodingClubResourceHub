@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { db } from "@/lib/db";
+import { db, runTransactionWithRetry } from "@/lib/db";
 import { upsertRecentViewStrict } from "@/lib/queries";
 import {
   checkRateLimit,
@@ -435,7 +435,7 @@ export async function PATCH(
         }
       }
 
-      transactionResult = await db.$transaction(
+      transactionResult = await runTransactionWithRetry(
         async (tx: Prisma.TransactionClient) => {
           // Lock the resource row so concurrent PATCH/DELETE requests serialize cleanly.
           const lockedRows = await tx.$queryRaw<
@@ -650,6 +650,18 @@ export async function PATCH(
         { status: 404 },
       );
     }
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "The resource or a referenced tag was modified concurrently. Please try again.",
+        },
+        { status: 409 },
+      );
+    }
     console.error("Failed to update resource:", error);
     return NextResponse.json(
       { error: "Failed to update resource." },
@@ -714,7 +726,7 @@ export async function DELETE(
       );
     }
 
-    const keysToDelete = await db.$transaction(
+    const keysToDelete = await runTransactionWithRetry(
       async (tx: Prisma.TransactionClient) => {
         const lockedRows = await tx.$queryRaw<
           Array<{
@@ -791,6 +803,18 @@ export async function DELETE(
       return NextResponse.json(
         { error: "Resource not found." },
         { status: 404 },
+      );
+    }
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "The resource or a referenced tag was modified concurrently. Please try again.",
+        },
+        { status: 409 },
       );
     }
     console.error("Failed to delete resource:", error);

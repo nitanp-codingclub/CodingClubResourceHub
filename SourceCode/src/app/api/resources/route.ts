@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { db } from "@/lib/db";
+import { db, runTransactionWithRetry } from "@/lib/db";
 import {
   checkRateLimit,
   isModeratorEmail,
@@ -152,6 +152,20 @@ export async function POST(request: Request) {
 
     validateUploadBatch(files);
 
+    const uploader = await db.users.findUnique({
+      where: { user_id: uploadedBy },
+      select: { user_id: true },
+    });
+    if (!uploader) {
+      return NextResponse.json(
+        {
+          error:
+            "Your account session is no longer valid. Please sign in again.",
+        },
+        { status: 401 },
+      );
+    }
+
     const savedFiles: StoredFile[] = [];
     let newResource: { resource_id: string };
 
@@ -163,7 +177,7 @@ export async function POST(request: Request) {
         }
       }
 
-      newResource = await db.$transaction(
+      newResource = await runTransactionWithRetry(
         async (tx: Prisma.TransactionClient) => {
           const folder = await tx.folders.create({
             data: {
@@ -248,6 +262,21 @@ export async function POST(request: Request) {
         },
         {
           status: 400,
+        },
+      );
+    }
+
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Your account session is no longer valid. Please sign in again.",
+        },
+        {
+          status: 401,
         },
       );
     }
