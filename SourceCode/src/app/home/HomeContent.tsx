@@ -255,7 +255,7 @@ function ResourceSection({
           {heading}
         </h2>
         <Link className={styles.viewAll} href={href}>
-          {hasMore ? "View all (showing latest)" : "View all"}{" "}
+          {hasMore ? "View all (showing latest)" : "View all"}
           <ArrowRight aria-hidden="true" size={15} strokeWidth={1.8} />
         </Link>
       </div>

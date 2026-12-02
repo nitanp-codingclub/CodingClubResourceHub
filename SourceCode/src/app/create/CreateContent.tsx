@@ -442,7 +442,6 @@ export default function CreatePage() {
 
       <main className={styles.main}>
         <div className={styles.hero}>
-          <span className={styles.eyebrow}>CREATE RESOURCE</span>
           <h1 className={styles.heading}>Create Resource</h1>
           <p className={styles.subheading}>
             Share notes, sheets, or links with the Coding Club.

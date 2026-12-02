@@ -153,6 +153,9 @@
 }
 
 .browseLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--accent);
   font-size: 0.8rem;
   font-weight: 500;

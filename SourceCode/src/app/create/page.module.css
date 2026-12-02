@@ -15,26 +15,8 @@
   text-align: center;
 }
 
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--text-muted);
-  font-size: 0.725rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-}
-
-.eyebrow::before {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  content: "";
-}
-
 .heading {
-  margin: 10px 0 0;
+  margin: 0;
   font-size: clamp(1.5rem, 2vw, 1.75rem);
   font-weight: 600;
   letter-spacing: -0.025em;
