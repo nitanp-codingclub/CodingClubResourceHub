@@ -27,6 +27,31 @@ import {
   normalizeValidatedTags,
 } from "@/lib/validation";
 
+class ResourceNotFoundError extends Error {
+  constructor(message = "Resource not found.") {
+    super(message);
+    this.name = "ResourceNotFoundError";
+  }
+}
+
+class ResourceForbiddenError extends Error {
+  constructor(
+    message = "Forbidden. You are not authorised to edit this resource.",
+  ) {
+    super(message);
+    this.name = "ResourceForbiddenError";
+  }
+}
+
+class ResourceConflictError extends Error {
+  constructor(
+    message = "This resource was modified concurrently. Please refresh and try again.",
+  ) {
+    super(message);
+    this.name = "ResourceConflictError";
+  }
+}
+
 export async function GET(
   _: Request,
   {
@@ -193,6 +218,7 @@ export async function PATCH(
 
     const existingResource = await db.resources.findUnique({
       where: { resource_id: id },
+      select: { resource_id: true, uploaded_by: true },
     });
 
     if (!existingResource) {
@@ -243,16 +269,18 @@ export async function PATCH(
     }
 
     const uniqueExistingFileIds = Array.from(new Set(existingFileIds));
-    const keptFiles =
-      uniqueExistingFileIds.length > 0
-        ? await db.resource_files.findMany({
-            where: {
-              resource_id: id,
-              file_id: { in: uniqueExistingFileIds },
-            },
-            select: { file_id: true, file_size: true },
-          })
-        : [];
+    const initialResourceFiles = await db.resource_files.findMany({
+      where: { resource_id: id },
+      select: { file_id: true, file_size: true },
+    });
+    const initialFileById = new Map(
+      initialResourceFiles.map((file) => [file.file_id, file]),
+    );
+    const keptFiles = uniqueExistingFileIds
+      .map((fileId) => initialFileById.get(fileId))
+      .filter((file): file is { file_id: string; file_size: bigint | null } =>
+        Boolean(file),
+      );
     const keptFilesCount = keptFiles.length;
 
     if (keptFilesCount !== uniqueExistingFileIds.length) {
@@ -354,6 +382,41 @@ export async function PATCH(
 
       transactionResult = await db.$transaction(
         async (tx: Prisma.TransactionClient) => {
+          // Lock the resource row so concurrent PATCH/DELETE requests serialize cleanly.
+          const lockedRows = await tx.$queryRaw<
+            Array<{
+              resource_id: string;
+              uploaded_by: string;
+              folder_id: string | null;
+            }>
+          >`
+            SELECT resource_id, uploaded_by, folder_id
+            FROM resources
+            WHERE resource_id = CAST(${id} AS uuid)
+            FOR UPDATE
+          `;
+          const lockedResource = lockedRows[0];
+          if (!lockedResource) {
+            throw new ResourceNotFoundError();
+          }
+          if (
+            lockedResource.uploaded_by !== userId &&
+            !isModeratorEmail(session?.user?.email)
+          ) {
+            throw new ResourceForbiddenError();
+          }
+
+          const currentFiles = await tx.resource_files.findMany({
+            where: { resource_id: id },
+            select: { file_id: true, file_size: true, storage_key: true },
+          });
+          const hasSameFileSet =
+            currentFiles.length === initialFileById.size &&
+            currentFiles.every((file) => initialFileById.has(file.file_id));
+          if (!hasSameFileSet) {
+            throw new ResourceConflictError();
+          }
+
           // 1. Update resource title, updated_at, and linked folder
           await tx.resources.update({
             where: { resource_id: id },
@@ -363,9 +426,9 @@ export async function PATCH(
             },
           });
 
-          if (existingResource.folder_id) {
-            await tx.folders.update({
-              where: { folder_id: existingResource.folder_id },
+          if (lockedResource.folder_id) {
+            await tx.folders.updateMany({
+              where: { folder_id: lockedResource.folder_id },
               data: { name: title },
             });
           }
@@ -404,13 +467,10 @@ export async function PATCH(
           }
 
           // 4. Sync Files
-          const filesToRemove = await tx.resource_files.findMany({
-            where: {
-              resource_id: id,
-              file_id: { notIn: uniqueExistingFileIds },
-            },
-            select: { file_id: true, storage_key: true },
-          });
+          const keptFileIdSet = new Set(uniqueExistingFileIds);
+          const filesToRemove = currentFiles.filter(
+            (file) => !keptFileIdSet.has(file.file_id),
+          );
 
           if (filesToRemove.length > 0) {
             await tx.resource_files.deleteMany({
@@ -421,10 +481,9 @@ export async function PATCH(
             });
           }
 
-          const remainingExistingFiles = await tx.resource_files.findMany({
-            where: { resource_id: id },
-            select: { file_size: true },
-          });
+          const remainingExistingFiles = currentFiles.filter((file) =>
+            keptFileIdSet.has(file.file_id),
+          );
           const remainingExistingCount = remainingExistingFiles.length;
           const remainingExistingBytes = remainingExistingFiles.reduce(
             (sum, file) => sum + Number(file.file_size ?? 0),
@@ -520,9 +579,16 @@ export async function PATCH(
     if (error instanceof FileValidationError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
+    if (error instanceof ResourceForbiddenError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    if (error instanceof ResourceConflictError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2025"
+      error instanceof ResourceNotFoundError ||
+      (error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2025")
     ) {
       return NextResponse.json(
         { error: "Resource not found." },
@@ -573,11 +639,7 @@ export async function DELETE(
 
     const existingResource = await db.resources.findUnique({
       where: { resource_id: id },
-      include: {
-        resource_files: {
-          select: { storage_key: true },
-        },
-      },
+      select: { resource_id: true, uploaded_by: true },
     });
 
     if (!existingResource) {
@@ -597,20 +659,47 @@ export async function DELETE(
       );
     }
 
-    const storageKeys = existingResource.resource_files.map(
-      (file) => file.storage_key,
-    );
-
     const keysToDelete = await db.$transaction(
       async (tx: Prisma.TransactionClient) => {
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            resource_id: string;
+            uploaded_by: string;
+            folder_id: string | null;
+          }>
+        >`
+          SELECT resource_id, uploaded_by, folder_id
+          FROM resources
+          WHERE resource_id = CAST(${id} AS uuid)
+          FOR UPDATE
+        `;
+        const lockedResource = lockedRows[0];
+        if (!lockedResource) {
+          throw new ResourceNotFoundError();
+        }
+        if (
+          lockedResource.uploaded_by !== userId &&
+          !isModeratorEmail(session?.user?.email)
+        ) {
+          throw new ResourceForbiddenError(
+            "Forbidden. You are not authorised to delete this resource.",
+          );
+        }
+
+        const currentFiles = await tx.resource_files.findMany({
+          where: { resource_id: id },
+          select: { storage_key: true },
+        });
+        const storageKeys = currentFiles.map((file) => file.storage_key);
+
         await tx.resources.delete({
           where: { resource_id: id },
         });
 
-        if (existingResource.folder_id) {
+        if (lockedResource.folder_id) {
           await tx.folders.deleteMany({
             where: {
-              folder_id: existingResource.folder_id,
+              folder_id: lockedResource.folder_id,
               resources: { none: {} },
             },
           });
@@ -636,9 +725,13 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof ResourceForbiddenError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2025"
+      error instanceof ResourceNotFoundError ||
+      (error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2025")
     ) {
       return NextResponse.json(
         { error: "Resource not found." },
