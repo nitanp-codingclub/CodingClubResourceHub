@@ -10,8 +10,8 @@ export function FileTypeIcon({
   type,
   size = 17,
   className,
-}: IconProps & { type: ResourceFileType }) {
-  const Icon = type === "link" ? Link2 : FileText;
+}: IconProps & { type: ResourceFileType | string }) {
+  const Icon = type.toLowerCase() === "link" ? Link2 : FileText;
   return (
     <Icon
       aria-hidden="true"

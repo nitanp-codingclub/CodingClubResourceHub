@@ -4,11 +4,11 @@ import { Trash2 } from "lucide-react";
 import Link from "next/link";
 
 import { BookmarkIcon, FileTypeIcon } from "@/components/ui/Icons";
-import type { ResourceFileType, ResourceSummary } from "@/types/resource";
+import type { ResourceSummary } from "@/types/resource";
 
 import styles from "./ResourceCard.module.css";
 
-function iconForResource(fileTypes: ResourceFileType[]) {
+function iconForResource(fileTypes: string[]) {
   return fileTypes?.[0] ?? "txt";
 }
 
@@ -24,6 +24,7 @@ export function ResourceCard({
   title,
   author,
   fileTypes,
+  linksCount,
   tags,
   savedByCurrentUser,
   isOwner,
@@ -33,7 +34,12 @@ export function ResourceCard({
   isDeleting = false,
   isSavePending = false,
 }: ResourceCardProps) {
-  const uniqueFileTypes = Array.from(new Set(fileTypes));
+  const badgeLabels = Array.from(
+    new Set([
+      ...fileTypes.map((type) => type.toUpperCase()),
+      ...((linksCount ?? 0) > 0 ? ["LINK"] : []),
+    ]),
+  );
   const showDelete = Boolean((isOwner || canDelete) && onDelete);
 
   return (
@@ -55,7 +61,7 @@ export function ResourceCard({
                 aria-label={
                   savedByCurrentUser ? "Remove from saved" : "Save resource"
                 }
-                aria-pressed={savedByCurrentUser}
+                aria-pressed={Boolean(savedByCurrentUser)}
                 className={`${styles.saveButton} ${
                   savedByCurrentUser ? styles.saveButtonActive : ""
                 }`}
@@ -89,9 +95,9 @@ export function ResourceCard({
         <span className={styles.metaLabel}>Consists Of:</span>
 
         <div className={styles.badgeGroup}>
-          {uniqueFileTypes.map((type) => (
-            <span className={styles.fileBadge} key={type}>
-              {type.toUpperCase()}
+          {badgeLabels.map((label) => (
+            <span className={styles.fileBadge} key={label}>
+              {label}
             </span>
           ))}
         </div>

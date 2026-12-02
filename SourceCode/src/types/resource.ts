@@ -30,7 +30,8 @@ export type ResourceSummary = {
   id: string;
   title: string;
   author: string;
-  fileTypes: ResourceFileType[];
+  fileTypes: string[];
+  linksCount?: number;
   tags: string[];
   savedByCurrentUser?: boolean;
   isOwner?: boolean;

@@ -70,9 +70,10 @@ function formatResource(
   );
   const fileTypes = resource.resource_files.map((f) =>
     getFriendlyFileType(f.file_type ?? "", f.file_name),
-  ) as ResourceSummary["fileTypes"];
+  );
+  const linksCount = resource._count?.external_links ?? 0;
 
-  if (fileTypes.length === 0 && (resource._count?.external_links ?? 0) > 0) {
+  if (fileTypes.length === 0 && linksCount > 0) {
     fileTypes.push("link");
   }
 
@@ -81,6 +82,7 @@ function formatResource(
     title: resource.title || resource.folders?.name || "Untitled resource",
     author: resource.users.name,
     fileTypes,
+    linksCount,
     tags: resource.resource_tags.map((rt) => rt.tags.name),
     savedByCurrentUser: currentUserId
       ? Boolean(resource.saved_resources?.length)
