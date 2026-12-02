@@ -327,4 +327,28 @@ describe("Step 7: single-file download and ZIP bundle download", () => {
       missingFiles: ["missing.txt"],
     });
   });
+
+  it("handles early stream cancellation cleanly without leaking handles", async () => {
+    await authenticateAsNewUser({ name: "Cancel Author" });
+
+    const largeBytes = Buffer.from("0123456789abcdef\n".repeat(12_000), "utf8");
+    const resourceId = await createResourceViaApi({
+      title: "Cancelable Zip",
+      files: [new File([largeBytes], "big.txt", { type: "text/plain" })],
+    });
+
+    const zipResponse = await downloadResourceZip(
+      new Request(`http://localhost:3000/api/resources/${resourceId}/download`),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+    expect(zipResponse.status).toBe(200);
+
+    const reader = zipResponse.body?.getReader();
+    expect(reader).toBeDefined();
+    if (reader) {
+      const firstChunk = await reader.read();
+      expect(firstChunk.done).toBe(false);
+      await reader.cancel("client aborted");
+    }
+  });
 });
