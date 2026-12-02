@@ -1,9 +1,6 @@
 import crypto from "node:crypto";
-import { once } from "node:events";
-import { createWriteStream } from "node:fs";
-import { mkdir, unlink } from "node:fs/promises";
+import { type FileHandle, mkdir, open, unlink } from "node:fs/promises";
 import path from "node:path";
-import { finished } from "node:stream/promises";
 
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
@@ -165,15 +162,21 @@ function validateFileHeader(ext: string, header: Buffer): void {
   }
 }
 
-async function writeChunk(
-  stream: ReturnType<typeof createWriteStream>,
-  chunk: Buffer,
+async function writeFullBuffer(
+  handle: FileHandle,
+  buffer: Buffer,
 ): Promise<void> {
-  if (stream.errored) {
-    throw stream.errored;
-  }
-  if (!stream.write(chunk)) {
-    await once(stream, "drain");
+  let offset = 0;
+  while (offset < buffer.length) {
+    const { bytesWritten } = await handle.write(
+      buffer,
+      offset,
+      buffer.length - offset,
+    );
+    if (bytesWritten === 0) {
+      throw new Error("Short write while storing uploaded file.");
+    }
+    offset += bytesWritten;
   }
 }
 
@@ -252,7 +255,8 @@ export async function saveFileLocally(file: File): Promise<StoredFile> {
   let pendingBytes = 0;
   let totalBytes = 0;
   let headerValidated = false;
-  let writeStream: ReturnType<typeof createWriteStream> | null = null;
+  let fileHandle: FileHandle | null = null;
+  let fileCreated = false;
 
   const openAndFlushPending = async (probeBytes?: Buffer) => {
     const header =
@@ -264,9 +268,10 @@ export async function saveFileLocally(file: File): Promise<StoredFile> {
     headerValidated = true;
 
     await mkdir(uploadDir, { recursive: true });
-    writeStream = createWriteStream(filePath, { flags: "wx" });
+    fileHandle = await open(filePath, "wx");
+    fileCreated = true;
     for (const pending of pendingChunks) {
-      await writeChunk(writeStream, pending);
+      await writeFullBuffer(fileHandle, pending);
     }
     pendingChunks.length = 0;
     pendingBytes = 0;
@@ -303,8 +308,8 @@ export async function saveFileLocally(file: File): Promise<StoredFile> {
         if (pendingBytes >= HEADER_PROBE_BYTES) {
           await openAndFlushPending();
         }
-      } else if (writeStream) {
-        await writeChunk(writeStream, chunk);
+      } else if (fileHandle) {
+        await writeFullBuffer(fileHandle, chunk);
       }
     }
 
@@ -316,20 +321,23 @@ export async function saveFileLocally(file: File): Promise<StoredFile> {
       }
       await openAndFlushPending(Buffer.concat(pendingChunks));
     }
-
-    if (writeStream) {
-      const activeStream = writeStream as ReturnType<typeof createWriteStream>;
-      activeStream.end();
-      await finished(activeStream);
-    }
   } catch (error) {
     await reader.cancel().catch(() => {});
-    if (writeStream) {
-      const activeStream = writeStream as ReturnType<typeof createWriteStream>;
-      activeStream.destroy();
+    if (fileHandle) {
+      const handleToClose: FileHandle = fileHandle;
+      fileHandle = null;
+      await handleToClose.close().catch(() => {});
+    }
+    if (fileCreated) {
       await unlink(filePath).catch(() => {});
     }
     throw error;
+  } finally {
+    if (fileHandle) {
+      const handleToClose: FileHandle = fileHandle;
+      fileHandle = null;
+      await handleToClose.close().catch(() => {});
+    }
   }
 
   return {

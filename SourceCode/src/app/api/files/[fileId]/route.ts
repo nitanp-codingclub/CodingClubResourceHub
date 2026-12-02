@@ -52,15 +52,25 @@ export async function GET(
     return NextResponse.json({ error: "Invalid file ID" }, { status: 400 });
   }
 
+  let fileRecord: { file_name: string; storage_key: string } | null;
   try {
-    const fileRecord = await db.resource_files.findUnique({
+    fileRecord = await db.resource_files.findUnique({
       where: { file_id: fileId },
+      select: { file_name: true, storage_key: true },
     });
+  } catch (dbError) {
+    console.error("Database lookup failed while serving file:", dbError);
+    return NextResponse.json(
+      { error: "Failed to retrieve file metadata." },
+      { status: 500 },
+    );
+  }
 
-    if (!fileRecord) {
-      return NextResponse.json({ error: "File not found" }, { status: 404 });
-    }
+  if (!fileRecord) {
+    return NextResponse.json({ error: "File not found" }, { status: 404 });
+  }
 
+  try {
     const diskPath = resolveStoredFilePath(fileRecord.storage_key);
     const fileHandle = await open(diskPath, "r");
     let webStream: ReadableStream<Uint8Array>;
@@ -103,7 +113,14 @@ export async function GET(
 
     return new NextResponse(webStream, { headers });
   } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return NextResponse.json({ error: "File not found" }, { status: 404 });
+    }
     console.error("Authenticated file read error:", error);
-    return NextResponse.json({ error: "File not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Failed to read file from storage." },
+      { status: 500 },
+    );
   }
 }

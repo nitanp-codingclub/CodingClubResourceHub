@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { unlink } from "node:fs/promises";
+import { describe, expect, it, vi } from "vitest";
 import { GET as getFile } from "@/app/api/files/[fileId]/route";
 import { GET as getResourceById } from "@/app/api/resources/[id]/route";
 import { db } from "@/lib/db";
+import { resolveStoredFilePath } from "@/lib/storage";
 import { isBrowserOpenableFile } from "@/lib/utils";
 import { authenticateAsNewUser } from "../helpers/auth";
 import { createResourceViaApi } from "../helpers/resources";
@@ -141,5 +143,38 @@ describe("Step 6: authenticated inline file serving", () => {
     );
     expect(missingResponse.status).toBe(404);
     expect(await db.resource_files.count()).toBe(0);
+  });
+
+  it("returns 500 on DB metadata errors and 404 when the file is missing from disk", async () => {
+    await authenticateAsNewUser({ name: "File Owner" });
+    const resourceId = await createResourceViaApi({
+      title: "Error Distinction Test",
+      files: [new File(["hello\n"], "note.txt", { type: "text/plain" })],
+    });
+    const record = await db.resource_files.findFirstOrThrow({
+      where: { resource_id: resourceId },
+    });
+
+    const spy = vi
+      .spyOn(db.resource_files, "findUnique")
+      .mockRejectedValueOnce(new Error("Simulated DB outage"));
+
+    try {
+      const dbErrorResponse = await getFile(
+        new Request(`http://localhost:3000/api/files/${record.file_id}`),
+        { params: Promise.resolve({ fileId: record.file_id }) },
+      );
+      expect(dbErrorResponse.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+
+    await unlink(resolveStoredFilePath(record.storage_key));
+
+    const enoentResponse = await getFile(
+      new Request(`http://localhost:3000/api/files/${record.file_id}`),
+      { params: Promise.resolve({ fileId: record.file_id }) },
+    );
+    expect(enoentResponse.status).toBe(404);
   });
 });
