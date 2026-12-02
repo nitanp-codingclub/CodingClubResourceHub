@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
-import { isValidUuid } from "@/lib/validation";
+import { isValidUuid, saveResourceBodySchema } from "@/lib/validation";
 
 // POST /api/resources/:id/save
 // Toggles the saved state of a resource for the current user.
@@ -35,8 +35,28 @@ export async function POST(
         { status: 400 },
       );
     }
-    const body = await request.json().catch(() => ({}));
-    const shouldSave = body?.saved !== false; // default to saving if not specified
+    const rawBody = await request.text();
+    let parsedJson: unknown = {};
+    if (rawBody.trim().length > 0) {
+      try {
+        parsedJson = JSON.parse(rawBody);
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid JSON payload." },
+          { status: 400 },
+        );
+      }
+    }
+
+    const parsedBody = saveResourceBodySchema.safeParse(parsedJson);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        { error: "Invalid request body. Expected { saved?: boolean }." },
+        { status: 400 },
+      );
+    }
+
+    const shouldSave = parsedBody.data.saved ?? true;
 
     if (shouldSave) {
       const resource = await db.resources.findUnique({

@@ -64,6 +64,12 @@ export const verifyLinkBodySchema = z.object({
     .max(MAX_URL_LENGTH, `URL must be at most ${MAX_URL_LENGTH} characters.`),
 });
 
+export const saveResourceBodySchema = z
+  .object({
+    saved: z.boolean().optional(),
+  })
+  .strict();
+
 export function isValidUuid(value: unknown): value is string {
   return uuidSchema.safeParse(value).success;
 }

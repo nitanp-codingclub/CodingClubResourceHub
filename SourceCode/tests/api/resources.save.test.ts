@@ -276,4 +276,32 @@ describe("POST /api/resources/[id]/save", () => {
       spy.mockRestore();
     }
   });
+
+  it("rejects non-boolean saved values and malformed JSON with 400", async () => {
+    await authenticateAsNewUser();
+    const resourceId = await createResourceViaApi({
+      title: "Boolean Validation Target",
+      files: [makeTextFile("bool.txt", "validation\n")],
+    });
+
+    for (const badBody of [
+      JSON.stringify({ saved: "false" }),
+      JSON.stringify({ saved: 0 }),
+      JSON.stringify({ saved: null }),
+      JSON.stringify({ saved: [] }),
+      JSON.stringify("false"),
+      "{not-valid-json",
+    ]) {
+      const response = await toggleSaveResource(
+        new Request(`http://localhost:3000/api/resources/${resourceId}/save`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: badBody,
+        }),
+        { params: Promise.resolve({ id: resourceId }) },
+      );
+
+      expect(response.status).toBe(400);
+    }
+  });
 });
