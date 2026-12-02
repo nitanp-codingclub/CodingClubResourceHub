@@ -157,8 +157,8 @@ export const toggleTheme = (event?: {
       console.warn("Theme reveal did not finish cleanly", error);
     })
     .finally(() => {
-      root.style.viewTransitionName = "";
       if (activeReveal === reveal) {
+        root.style.viewTransitionName = "";
         activeReveal = null;
       }
     });

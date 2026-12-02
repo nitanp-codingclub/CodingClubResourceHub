@@ -35,6 +35,7 @@ type ResourceDetailResponse = {
     id: string;
     url: string;
     title: string;
+    verificationStatus?: string | null;
   }>;
   savedByCurrentUser: boolean;
   createdAt?: string;
@@ -114,6 +115,7 @@ describe("Step 5: GET /api/resources/[id]", () => {
     expect(body.links).toHaveLength(1);
     expect(body.links[0]?.url).toBe("https://example.com/os-book");
     expect(body.links[0]?.title).toBe("https://example.com/os-book");
+    expect(body.links[0]?.verificationStatus).toBe("safe");
 
     const recentRecord = await db.recently_viewed.findUnique({
       where: {

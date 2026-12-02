@@ -73,6 +73,17 @@
   font-weight: 500;
   letter-spacing: 0.01em;
 }
+.unverifiedPill {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  color: var(--notice-text);
+  border: 1px solid var(--notice-border);
+  border-radius: 999px;
+  background: var(--notice-bg);
+  font-size: 0.7rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
 .label {
   overflow: hidden;
   min-width: 0;

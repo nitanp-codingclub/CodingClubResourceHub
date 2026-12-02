@@ -58,18 +58,16 @@ export function DeleteResourceDialog({
       aria-labelledby={titleId}
       aria-modal="true"
       className={styles.overlay}
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !isDeleting) {
-          onCancel();
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !isDeleting) {
-          onCancel();
-        }
-      }}
       role="dialog"
     >
+      <button
+        aria-label="Close confirmation dialog backdrop"
+        className={styles.backdrop}
+        disabled={isDeleting}
+        onClick={onCancel}
+        tabIndex={-1}
+        type="button"
+      />
       <div className={styles.dialog}>
         <header className={styles.header}>
           <div className={styles.titleRow}>

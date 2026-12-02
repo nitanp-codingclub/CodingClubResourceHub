@@ -51,6 +51,7 @@ export type ResourceExternalLink = {
   id: string;
   title: string;
   url: string;
+  verificationStatus?: string | null;
 };
 
 export type ResourceUploader = {

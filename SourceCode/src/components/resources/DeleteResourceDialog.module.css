@@ -9,7 +9,17 @@
   backdrop-filter: blur(4px);
 }
 
+.backdrop {
+  position: fixed;
+  inset: 0;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+
 .dialog {
+  position: relative;
+  z-index: 1;
   width: min(100%, 440px);
   border: 1px solid var(--border);
   border-radius: 12px;

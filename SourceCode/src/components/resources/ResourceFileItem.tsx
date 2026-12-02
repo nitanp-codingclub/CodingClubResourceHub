@@ -10,6 +10,7 @@ type ResourceFileItemProps = {
   label: string;
   size?: number;
   url: string;
+  verificationStatus?: string | null;
   isSelected?: boolean;
   onSelect?: () => void;
 };
@@ -19,10 +20,13 @@ export function ResourceFileItem({
   label,
   size,
   url,
+  verificationStatus,
   isSelected = false,
   onSelect,
 }: ResourceFileItemProps) {
   const isExternalLink = type === "link";
+  const isUnverifiedLink =
+    isExternalLink && verificationStatus === "unverified";
   const safeHref = isExternalLink
     ? (normalizeSafeExternalUrl(url) ?? "#")
     : url;
@@ -38,6 +42,14 @@ export function ResourceFileItem({
     <>
       <span className={styles.badge}>{type.toUpperCase()}</span>
       <span className={styles.label}>{label}</span>
+      {isUnverifiedLink && (
+        <span
+          className={styles.unverifiedPill}
+          title="Safe Browsing verification was unavailable when this link was saved"
+        >
+          Unverified
+        </span>
+      )}
       {size !== undefined && (
         <span className={styles.size}>{formatFileSize(size)}</span>
       )}

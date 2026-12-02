@@ -320,6 +320,7 @@ export function ResourceDetailContent({
                       label={link.title}
                       type="link"
                       url={link.url}
+                      verificationStatus={link.verificationStatus}
                     />
                   ))}
                 </div>

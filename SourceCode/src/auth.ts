@@ -46,7 +46,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       const { email, rollNumber } = parsed;
       const userData = {
-        name: profile?.name || "",
+        name: profile?.name?.trim() || rollNumber,
         avatar_url: profile?.picture || "",
         oauth_provider: "google",
         roll_number: rollNumber,

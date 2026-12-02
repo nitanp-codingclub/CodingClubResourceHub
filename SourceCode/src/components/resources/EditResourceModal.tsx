@@ -498,14 +498,16 @@ export function EditResourceModal({
       aria-labelledby="edit-resource-title"
       aria-modal="true"
       className={styles.overlay}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !isBusy) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !isBusy) onClose();
-      }}
       role="dialog"
     >
+      <button
+        aria-label="Close edit dialog backdrop"
+        className={styles.backdrop}
+        disabled={isBusy}
+        onClick={onClose}
+        tabIndex={-1}
+        type="button"
+      />
       <div className={styles.modal}>
         <header className={styles.header}>
           <h2 className={styles.title} id="edit-resource-title">

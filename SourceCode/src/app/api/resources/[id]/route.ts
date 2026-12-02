@@ -167,6 +167,7 @@ export async function GET(
         id: link.link_id,
         url: link.url,
         title: link.title ?? link.url,
+        verificationStatus: link.verification_status,
       })),
       savedByCurrentUser: Boolean(resource.saved_resources?.length),
       createdAt: resource.created_at?.toISOString(),
@@ -608,6 +609,7 @@ export async function PATCH(
               id: link.link_id,
               title: link.title ?? link.url,
               url: link.url,
+              verificationStatus: link.verification_status,
             })),
           };
         },

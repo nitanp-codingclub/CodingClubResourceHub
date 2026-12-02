@@ -8,8 +8,17 @@
   background: var(--overlay-bg);
 }
 
+.backdrop {
+  position: fixed;
+  inset: 0;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+
 .modal {
   position: relative;
+  z-index: 1;
   width: min(100%, 620px);
   max-height: min(92vh, 820px);
   overflow-y: auto;
