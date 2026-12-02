@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { GET as getResourceById } from "@/app/api/resources/[id]/route";
+import {
+  DELETE as deleteResource,
+  GET as getResourceById,
+} from "@/app/api/resources/[id]/route";
 import { db } from "@/lib/db";
 import { authenticateAsNewUser } from "../helpers/auth";
 import {
@@ -150,5 +153,54 @@ describe("Step 5: GET /api/resources/[id]", () => {
     );
 
     expect(response.status).toBe(404);
+  });
+
+  it("handles concurrent GET requests and concurrent DELETE without returning 500", async () => {
+    await authenticateAsNewUser({ name: "Author" });
+    const resourceId = await createResourceViaApi({
+      title: "Concurrent View Target",
+      files: [makeTextFile("view.txt", "concurrent views\n")],
+    });
+
+    const viewer = await authenticateAsNewUser({ name: "Viewer" });
+    const concurrentViews = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        getResourceById(
+          new Request(`http://localhost:3000/api/resources/${resourceId}`),
+          { params: Promise.resolve({ id: resourceId }) },
+        ),
+      ),
+    );
+    for (const res of concurrentViews) {
+      expect(res.status).toBe(200);
+    }
+
+    expect(
+      await db.recently_viewed.count({
+        where: { user_id: viewer.user_id, resource_id: resourceId },
+      }),
+    ).toBe(1);
+
+    await authenticateAsNewUser({ name: "Owner For Delete Race" });
+    const raceResourceId = await createResourceViaApi({
+      title: "View vs Delete Target",
+      files: [makeTextFile("race.txt", "race\n")],
+    });
+
+    const [getRes, deleteRes] = await Promise.all([
+      getResourceById(
+        new Request(`http://localhost:3000/api/resources/${raceResourceId}`),
+        { params: Promise.resolve({ id: raceResourceId }) },
+      ),
+      deleteResource(
+        new Request(`http://localhost:3000/api/resources/${raceResourceId}`, {
+          method: "DELETE",
+        }),
+        { params: Promise.resolve({ id: raceResourceId }) },
+      ),
+    ]);
+
+    expect([200, 404]).toContain(getRes.status);
+    expect(deleteRes.status).toBe(200);
   });
 });

@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { GET as getResourceById } from "@/app/api/resources/[id]/route";
+import { describe, expect, it, vi } from "vitest";
+import {
+  DELETE as deleteResource,
+  GET as getResourceById,
+} from "@/app/api/resources/[id]/route";
 import { POST as toggleSaveResource } from "@/app/api/resources/[id]/save/route";
 import { db } from "@/lib/db";
 import { authenticateAsNewUser, authenticateAsUser } from "../helpers/auth";
@@ -182,5 +185,95 @@ describe("POST /api/resources/[id]/save", () => {
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "Resource not found." });
     expect(await db.saved_resources.count()).toBe(0);
+  });
+
+  it("handles parallel concurrent saves without P2002 500s and concurrent DELETE cleanly", async () => {
+    await authenticateAsNewUser({ name: "Author" });
+    const resourceId = await createResourceViaApi({
+      title: "Parallel Save Target",
+      files: [makeTextFile("save.txt", "save me\n")],
+    });
+
+    const viewer = await authenticateAsNewUser({ name: "Parallel Saver" });
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        toggleSaveResource(
+          new Request(
+            `http://localhost:3000/api/resources/${resourceId}/save`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ saved: true }),
+            },
+          ),
+          { params: Promise.resolve({ id: resourceId }) },
+        ),
+      ),
+    );
+
+    for (const res of results) {
+      expect(res.status).toBe(200);
+    }
+    expect(
+      await db.saved_resources.count({
+        where: { user_id: viewer.user_id, resource_id: resourceId },
+      }),
+    ).toBe(1);
+
+    await authenticateAsNewUser({ name: "Delete Owner" });
+    const raceId = await createResourceViaApi({
+      title: "Save vs Delete Target",
+      files: [makeTextFile("race-save.txt", "race\n")],
+    });
+
+    const [saveRes, deleteRes] = await Promise.all([
+      toggleSaveResource(
+        new Request(`http://localhost:3000/api/resources/${raceId}/save`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ saved: true }),
+        }),
+        { params: Promise.resolve({ id: raceId }) },
+      ),
+      deleteResource(
+        new Request(`http://localhost:3000/api/resources/${raceId}`, {
+          method: "DELETE",
+        }),
+        { params: Promise.resolve({ id: raceId }) },
+      ),
+    ]);
+
+    expect([200, 404]).toContain(saveRes.status);
+    expect(deleteRes.status).toBe(200);
+  });
+
+  it("propagates real DB failures on unsave instead of falsely succeeding", async () => {
+    await authenticateAsNewUser({ name: "Author" });
+    const resourceId = await createResourceViaApi({
+      title: "Unsave Failure Target",
+      files: [makeTextFile("unsave.txt", "content\n")],
+    });
+
+    const spy = vi
+      .spyOn(db.saved_resources, "deleteMany")
+      .mockRejectedValueOnce(new Error("DB unavailable"));
+
+    try {
+      const response = await toggleSaveResource(
+        new Request(`http://localhost:3000/api/resources/${resourceId}/save`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ saved: false }),
+        }),
+        { params: Promise.resolve({ id: resourceId }) },
+      );
+
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({
+        error: "Failed to update saved state.",
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
