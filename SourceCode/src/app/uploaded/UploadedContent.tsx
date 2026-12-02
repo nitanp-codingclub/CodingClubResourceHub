@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, FolderPlus, Plus, RotateCcw } from "lucide-react";
+import { FolderPlus, Plus, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -33,13 +33,11 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 type UploadedContentProps = {
   initialResources: ResourceSummary[];
   initialHasMore?: boolean;
-  isAuthenticated: boolean;
 };
 
 export function UploadedContent({
   initialResources,
   initialHasMore = false,
-  isAuthenticated,
 }: UploadedContentProps) {
   const { isSavePending, toggleSaved, withSavedState } = useSavedResources();
   const {
@@ -117,7 +115,7 @@ export function UploadedContent({
           onDismiss={dismissStatus}
         />
 
-        {isAuthenticated && resources.length > 0 && (
+        {resources.length > 0 && (
           <div className={styles.statsBar}>
             <span className={styles.resourceCount}>
               {visibleResources.length}{" "}
@@ -130,7 +128,7 @@ export function UploadedContent({
           </div>
         )}
 
-        {isAuthenticated && resources.length > 0 && (
+        {resources.length > 0 && (
           <div className={styles.toolbar}>
             <input
               aria-label="Search your uploaded resources by title or keyword"
@@ -177,21 +175,7 @@ export function UploadedContent({
           </div>
         )}
 
-        {!isAuthenticated ? (
-          <div className={styles.emptyState}>
-            <span className={styles.emptyIcon}>
-              <FolderPlus aria-hidden="true" size={24} strokeWidth={1.8} />
-            </span>
-            <p className={styles.emptyTitle}>Sign in to view your resources</p>
-            <p className={styles.emptyHint}>
-              You need to be signed in to see the resources you have uploaded.
-            </p>
-            <Link className={styles.actionLink} href="/login">
-              Sign In{" "}
-              <ArrowRight aria-hidden="true" size={15} strokeWidth={1.8} />
-            </Link>
-          </div>
-        ) : visibleResources.length > 0 ? (
+        {visibleResources.length > 0 ? (
           <div className={styles.grid}>
             {visibleResources.map((resource) => (
               <ResourceCard
@@ -239,14 +223,12 @@ export function UploadedContent({
           </div>
         )}
 
-        {isAuthenticated && (
-          <LoadMoreButton
-            error={loadMoreError}
-            hasMore={hasMore}
-            isLoading={isLoadingMore}
-            onLoadMore={loadMore}
-          />
-        )}
+        <LoadMoreButton
+          error={loadMoreError}
+          hasMore={hasMore}
+          isLoading={isLoadingMore}
+          onLoadMore={loadMore}
+        />
       </main>
 
       <Footer />

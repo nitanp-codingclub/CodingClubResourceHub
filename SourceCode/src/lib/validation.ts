@@ -49,13 +49,6 @@ export const titleSchema = z
     `Title must be at most ${MAX_TITLE_LENGTH} characters.`,
   );
 
-export const tagSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .min(1)
-  .max(MAX_TAG_LENGTH);
-
 export const verifyLinkBodySchema = z.object({
   url: z
     .string()
@@ -135,13 +128,4 @@ export function validateSubmittedTags(
   }
 
   return { ok: true, tags: Array.from(deduped) };
-}
-
-export function normalizeValidatedTags(rawTags: string[]): string[] {
-  const parsed = rawTags
-    .map((t) => tagSchema.safeParse(t))
-    .filter((res): res is { success: true; data: string } => res.success)
-    .map((res) => res.data);
-
-  return Array.from(new Set(parsed)).slice(0, MAX_TAGS_COUNT);
 }

@@ -1,14 +1,3 @@
-export type Resource = {
-  id: string;
-  title: string;
-  description?: string;
-};
-
-export type ResourceLink = {
-  id: string;
-  url: string;
-};
-
 export type CreateResourcePayload = {
   title: string;
   tags: string[];

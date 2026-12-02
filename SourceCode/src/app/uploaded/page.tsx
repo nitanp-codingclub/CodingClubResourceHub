@@ -12,10 +12,6 @@ export default async function UploadedPage() {
   );
 
   return (
-    <UploadedContent
-      initialHasMore={hasMore}
-      initialResources={resources}
-      isAuthenticated={true}
-    />
+    <UploadedContent initialHasMore={hasMore} initialResources={resources} />
   );
 }
