@@ -1,11 +1,11 @@
 import {
   AlertCircle,
+  Bookmark,
   FileText,
   LockKeyhole,
   LogIn,
   Search,
   ShieldCheck,
-  Star,
 } from "lucide-react";
 import Image from "next/image";
 import { redirect } from "next/navigation";
@@ -150,7 +150,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
                 aria-hidden="true"
                 className={`${styles.featureIcon} ${styles.green}`}
               >
-                <Star aria-hidden="true" size={18} strokeWidth={1.8} />
+                <Bookmark aria-hidden="true" size={18} strokeWidth={1.8} />
               </span>
               <span className={styles.featureLabel}>Save &amp; revisit</span>
             </li>

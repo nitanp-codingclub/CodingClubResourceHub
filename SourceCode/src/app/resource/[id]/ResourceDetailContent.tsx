@@ -12,7 +12,7 @@ import { DeleteResourceDialog } from "@/components/resources/DeleteResourceDialo
 import { EditResourceModal } from "@/components/resources/EditResourceModal";
 import { ResourceFileItem } from "@/components/resources/ResourceFileItem";
 import { ResourceStatusBanner } from "@/components/resources/ResourceStatusBanner";
-import { StarIcon } from "@/components/ui/Icons";
+import { BookmarkIcon } from "@/components/ui/Icons";
 import { updateResource } from "@/lib/api";
 import { useSavedResources } from "@/lib/saved-resources";
 import { useResourceDelete } from "@/lib/useResourceDelete";
@@ -319,7 +319,7 @@ export function ResourceDetailContent({
                   onClick={handleToggleSave}
                   type="button"
                 >
-                  <StarIcon active={isSaved} />
+                  <BookmarkIcon active={isSaved} />
                   {isSaved ? "Saved" : "Save"}
                 </button>
                 {canManage && (

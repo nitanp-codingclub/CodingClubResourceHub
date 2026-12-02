@@ -1,8 +1,12 @@
-import { BriefcaseBusiness, Camera } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { MailIcon, MapPinIcon } from "@/components/ui/Icons";
+import {
+  InstagramIcon,
+  LinkedInIcon,
+  MailIcon,
+  MapPinIcon,
+} from "@/components/ui/Icons";
 
 import styles from "./Footer.module.css";
 
@@ -47,11 +51,7 @@ export function Footer() {
                 rel="noreferrer noopener"
                 target="_blank"
               >
-                <BriefcaseBusiness
-                  aria-hidden="true"
-                  size={16}
-                  strokeWidth={1.8}
-                />
+                <LinkedInIcon size={17} />
               </a>
 
               {/* Gmail Compose */}
@@ -73,7 +73,7 @@ export function Footer() {
                 rel="noreferrer noopener"
                 target="_blank"
               >
-                <Camera aria-hidden="true" size={16} strokeWidth={1.8} />
+                <InstagramIcon size={16} />
               </a>
             </div>
           </div>

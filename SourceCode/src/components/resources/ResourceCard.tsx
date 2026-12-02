@@ -3,7 +3,7 @@
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
 
-import { FileTypeIcon, StarIcon } from "@/components/ui/Icons";
+import { BookmarkIcon, FileTypeIcon } from "@/components/ui/Icons";
 import type { ResourceFileType, ResourceSummary } from "@/types/resource";
 
 import styles from "./ResourceCard.module.css";
@@ -59,7 +59,7 @@ export function ResourceCard({
                 onClick={() => onToggleSave(id)}
                 type="button"
               >
-                <StarIcon active={savedByCurrentUser === true} />
+                <BookmarkIcon active={savedByCurrentUser === true} />
               </button>
             )}
             {showDelete && (
