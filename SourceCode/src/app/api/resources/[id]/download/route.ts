@@ -248,7 +248,7 @@ export async function GET(
       let diskPath = "";
       try {
         diskPath = resolveStoredFilePath(file.storage_key);
-        const info = await stat(diskPath);
+        const info = await stat(/*turbopackIgnore: true*/ diskPath);
         if (info.isFile()) {
           entries.push({
             name: uniqueName(file.file_name, used),

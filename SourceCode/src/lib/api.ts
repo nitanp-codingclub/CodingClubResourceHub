@@ -166,12 +166,14 @@ export async function updateResource(
     tags: string[];
     files: ResourceFile[];
     links: ResourceExternalLink[];
+    expectedUpdatedAt?: string;
   },
 ): Promise<{
   success: boolean;
   data?: {
     title: string;
     tags: string[];
+    updatedAt?: string;
     files: ResourceFile[];
     links: ResourceExternalLink[];
   };
@@ -179,6 +181,9 @@ export async function updateResource(
 }> {
   const formData = new FormData();
   formData.append("title", payload.title);
+  if (payload.expectedUpdatedAt) {
+    formData.append("expectedUpdatedAt", payload.expectedUpdatedAt);
+  }
   for (const tag of payload.tags) {
     formData.append("tags", tag);
   }

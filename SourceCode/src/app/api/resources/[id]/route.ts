@@ -171,6 +171,7 @@ export async function GET(
       })),
       savedByCurrentUser: Boolean(resource.saved_resources?.length),
       createdAt: resource.created_at?.toISOString(),
+      updatedAt: resource.updated_at?.toISOString(),
     };
 
     return NextResponse.json(formattedResource);
@@ -253,6 +254,25 @@ export async function PATCH(
     const rawTagNames = getFormStrings(formData, "tags");
     const rawLinks = getFormStrings(formData, "links");
     const existingFileIds = getFormStrings(formData, "existingFileIds");
+    const hasExpectedUpdatedAt = formData.has("expectedUpdatedAt");
+    const rawExpectedUpdatedAt = getFormString(formData, "expectedUpdatedAt");
+    let expectedUpdatedAtMs: number | null = null;
+    if (hasExpectedUpdatedAt) {
+      if (!rawExpectedUpdatedAt) {
+        return NextResponse.json(
+          { error: "Invalid resource version timestamp." },
+          { status: 400 },
+        );
+      }
+      const parsedTime = Date.parse(rawExpectedUpdatedAt);
+      if (Number.isNaN(parsedTime)) {
+        return NextResponse.json(
+          { error: "Invalid resource version timestamp." },
+          { status: 400 },
+        );
+      }
+      expectedUpdatedAtMs = parsedTime;
+    }
     const rawNewFiles = formData.getAll("newFiles");
     if (rawNewFiles.some((item) => item instanceof File && item.size === 0)) {
       return NextResponse.json(
@@ -413,6 +433,7 @@ export async function PATCH(
     const savedNewFiles: StoredFile[] = [];
     let transactionResult: {
       removedStorageKeys: string[];
+      updatedAt: string;
       files: {
         id: string;
         name: string;
@@ -444,9 +465,10 @@ export async function PATCH(
               resource_id: string;
               uploaded_by: string;
               folder_id: string | null;
+              updated_at: Date | null;
             }>
           >`
-            SELECT resource_id, uploaded_by, folder_id
+            SELECT resource_id, uploaded_by, folder_id, updated_at
             FROM resources
             WHERE resource_id = CAST(${id} AS uuid)
             FOR UPDATE
@@ -462,6 +484,17 @@ export async function PATCH(
             throw new ResourceForbiddenError();
           }
 
+          if (expectedUpdatedAtMs !== null) {
+            const currentUpdatedAtMs =
+              lockedResource.updated_at?.getTime() ?? null;
+            if (
+              currentUpdatedAtMs === null ||
+              currentUpdatedAtMs !== expectedUpdatedAtMs
+            ) {
+              throw new ResourceConflictError();
+            }
+          }
+
           const currentFiles = await tx.resource_files.findMany({
             where: { resource_id: id },
             select: { file_id: true, file_size: true, storage_key: true },
@@ -473,12 +506,18 @@ export async function PATCH(
             throw new ResourceConflictError();
           }
 
+          const nowMs = Date.now();
+          const prevUpdatedAtMs = lockedResource.updated_at?.getTime() ?? 0;
+          const nextUpdatedAt = new Date(
+            nowMs > prevUpdatedAtMs ? nowMs : prevUpdatedAtMs + 1,
+          );
+
           // 1. Update resource title, updated_at, and linked folder
           await tx.resources.update({
             where: { resource_id: id },
             data: {
               title,
-              updated_at: new Date(),
+              updated_at: nextUpdatedAt,
             },
           });
 
@@ -596,6 +635,7 @@ export async function PATCH(
             removedStorageKeys: removedKeys.filter(
               (key) => !referencedSet.has(key),
             ),
+            updatedAt: nextUpdatedAt.toISOString(),
             files: updatedFiles.map((file) => ({
               id: file.file_id,
               name: file.file_name,
@@ -628,6 +668,7 @@ export async function PATCH(
       data: {
         title,
         tags: uniqueTagNames,
+        updatedAt: transactionResult.updatedAt,
         files: transactionResult.files,
         links: transactionResult.links,
       },

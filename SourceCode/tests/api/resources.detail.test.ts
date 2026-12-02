@@ -39,6 +39,7 @@ type ResourceDetailResponse = {
   }>;
   savedByCurrentUser: boolean;
   createdAt?: string;
+  updatedAt?: string;
 };
 
 describe("Step 5: GET /api/resources/[id]", () => {
@@ -91,6 +92,8 @@ describe("Step 5: GET /api/resources/[id]", () => {
     expect(body.savedByCurrentUser).toBe(true);
     expect(body.createdAt).toBeTruthy();
     expect(Number.isNaN(Date.parse(body.createdAt ?? ""))).toBe(false);
+    expect(body.updatedAt).toBeTruthy();
+    expect(Number.isNaN(Date.parse(body.updatedAt ?? ""))).toBe(false);
 
     expect(body.files).toHaveLength(2);
     const pdfFile = body.files.find((f) => f.name === "slides.pdf");

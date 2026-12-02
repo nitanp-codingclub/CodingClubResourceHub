@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DELETE as deleteResource,
+  GET as getResourceById,
   PATCH as updateResource,
 } from "@/app/api/resources/[id]/route";
 import { db } from "@/lib/db";
@@ -104,6 +105,12 @@ describe("H-02: PATCH and DELETE concurrency safety", () => {
       files: [makeTextFile("initial.txt", "base file\n")],
     });
 
+    const initialResource = await db.resources.findUniqueOrThrow({
+      where: { resource_id: resourceId },
+      select: { updated_at: true },
+    });
+    const expectedUpdatedAt = initialResource.updated_at?.toISOString() ?? "";
+
     const initialFile = await db.resource_files.findFirstOrThrow({
       where: { resource_id: resourceId },
     });
@@ -111,6 +118,7 @@ describe("H-02: PATCH and DELETE concurrency safety", () => {
     const makePatch = (newTitle: string, newFileName: string) => {
       const formData = new FormData();
       formData.append("title", newTitle);
+      formData.append("expectedUpdatedAt", expectedUpdatedAt);
       formData.append("existingFileIds", initialFile.file_id);
       formData.append(
         "newFiles",
@@ -153,6 +161,93 @@ describe("H-02: PATCH and DELETE concurrency safety", () => {
     expect(diskFiles.sort()).toEqual(
       dbFiles.map((file) => file.storage_key).sort(),
     );
+  });
+
+  it("enforces expectedUpdatedAt across metadata edits, stale edits, consecutive updates, and malformed versions", async () => {
+    await authenticateAsNewUser({ name: "Optimistic Lock Owner" });
+
+    const resourceId = await createResourceViaApi({
+      title: "Original Title",
+      links: ["https://example.com/resource"],
+    });
+
+    const detailRes = await getResourceById(
+      new Request(`http://localhost:3000/api/resources/${resourceId}`),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+    expect(detailRes.status).toBe(200);
+    const detailBody = (await detailRes.json()) as { updatedAt?: string };
+    expect(detailBody.updatedAt).toBeTruthy();
+    const version1 = detailBody.updatedAt ?? "";
+
+    // Malformed version timestamp fails cleanly with 400.
+    const invalidVersionForm = new FormData();
+    invalidVersionForm.append("title", "Bad Version");
+    invalidVersionForm.append("expectedUpdatedAt", "not-a-date");
+    invalidVersionForm.append("links", "https://example.com/resource");
+    const invalidRes = await updateResource(
+      new Request(`http://localhost:3000/api/resources/${resourceId}`, {
+        method: "PATCH",
+        body: invalidVersionForm,
+      }),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+    expect(invalidRes.status).toBe(400);
+
+    // First valid edit advances updatedAt monotonically.
+    const firstEditForm = new FormData();
+    firstEditForm.append("title", "First Sequential Edit");
+    firstEditForm.append("expectedUpdatedAt", version1);
+    firstEditForm.append("links", "https://example.com/resource");
+    const firstRes = await updateResource(
+      new Request(`http://localhost:3000/api/resources/${resourceId}`, {
+        method: "PATCH",
+        body: firstEditForm,
+      }),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+    expect(firstRes.status).toBe(200);
+    const firstJson = (await firstRes.json()) as {
+      data?: { updatedAt?: string };
+    };
+    const version2 = firstJson.data?.updatedAt ?? "";
+    expect(version2).toBeTruthy();
+    expect(version2).not.toBe(version1);
+
+    // Delayed edit carrying version1 rejects with 409 even after version2 committed, leaving no orphan files.
+    const staleEditForm = new FormData();
+    staleEditForm.append("title", "Stale Overwrite Attempt");
+    staleEditForm.append("expectedUpdatedAt", version1);
+    staleEditForm.append("links", "https://example.com/resource");
+    staleEditForm.append("newFiles", makeTextFile("stale.txt", "orphan\n"));
+    const staleRes = await updateResource(
+      new Request(`http://localhost:3000/api/resources/${resourceId}`, {
+        method: "PATCH",
+        body: staleEditForm,
+      }),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+    expect(staleRes.status).toBe(409);
+    expect(await listTestCreatedUploads()).toEqual([]);
+
+    // Consecutive edit using returned version2 succeeds cleanly.
+    const secondEditForm = new FormData();
+    secondEditForm.append("title", "Second Sequential Edit");
+    secondEditForm.append("expectedUpdatedAt", version2);
+    secondEditForm.append("links", "https://example.com/resource");
+    const secondRes = await updateResource(
+      new Request(`http://localhost:3000/api/resources/${resourceId}`, {
+        method: "PATCH",
+        body: secondEditForm,
+      }),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+    expect(secondRes.status).toBe(200);
+
+    const finalResource = await db.resources.findUniqueOrThrow({
+      where: { resource_id: resourceId },
+    });
+    expect(finalResource.title).toBe("Second Sequential Edit");
   });
 
   it("handles concurrent PATCH and DELETE without returning 500 or leaving orphaned files on disk", async () => {

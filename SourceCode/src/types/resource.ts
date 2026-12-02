@@ -59,6 +59,7 @@ export type ResourceDetail = {
   links: ResourceExternalLink[];
   views?: number;
   createdAt?: string;
+  updatedAt?: string;
   uploader: ResourceUploader;
   uploaderId?: string;
   savedByCurrentUser?: boolean;

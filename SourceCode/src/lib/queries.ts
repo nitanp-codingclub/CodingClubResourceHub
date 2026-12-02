@@ -775,5 +775,6 @@ export async function fetchResourceByIdFromDB(
     })),
     savedByCurrentUser: Boolean(resource.saved_resources?.length),
     createdAt: resource.created_at?.toISOString(),
+    updatedAt: resource.updated_at?.toISOString(),
   };
 }

@@ -54,6 +54,7 @@ export function ResourceDetailContent({
   const [tags, setTags] = useState(resource.tags ?? []);
   const [files, setFiles] = useState(resource.files ?? []);
   const [links, setLinks] = useState(resource.links ?? []);
+  const [updatedAt, setUpdatedAt] = useState(resource.updatedAt);
   const [selectedFileId, setSelectedFileId] = useState<string | null>(
     () =>
       (resource.files ?? []).find((file) => isBrowserOpenableFile(file.name))
@@ -91,6 +92,10 @@ export function ResourceDetailContent({
     viewCount,
   ].filter(Boolean);
   const selectedFile = files.find((file) => file.id === selectedFileId) ?? null;
+
+  useEffect(() => {
+    setUpdatedAt(resource.updatedAt);
+  }, [resource.updatedAt]);
 
   useEffect(() => {
     if (!selectedFile) {
@@ -460,6 +465,7 @@ export function ResourceDetailContent({
               tags: newTags,
               files: newFiles,
               links: newLinks,
+              expectedUpdatedAt: updatedAt,
             });
 
             if (result.success) {
@@ -468,6 +474,9 @@ export function ResourceDetailContent({
               setTags(result.data?.tags ?? newTags);
               setFiles(nextFiles);
               setLinks(result.data?.links ?? newLinks);
+              if (result.data?.updatedAt) {
+                setUpdatedAt(result.data.updatedAt);
+              }
               setFailedPreviewFileId(null);
               setSelectedFileId((currentId) => {
                 if (
