@@ -1,10 +1,8 @@
-import { open } from "node:fs/promises";
-import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
-import { resolveStoredFilePath } from "@/lib/storage";
+import { openStoredFileForServing } from "@/lib/storage";
 import { getNormalizedFileExtension } from "@/lib/uploadRules";
 
 export const runtime = "nodejs";
@@ -71,28 +69,12 @@ async function serveFile(
   }
 
   try {
-    const diskPath = resolveStoredFilePath(fileRecord.storage_key);
-    const fileHandle = await open(diskPath, "r");
-    let webStream: ReadableStream<Uint8Array> | null = null;
-    let fileSize: number;
-
-    try {
-      const fileStat = await fileHandle.stat();
-      if (!fileStat.isFile()) {
-        await fileHandle.close();
-        return NextResponse.json({ error: "File not found" }, { status: 404 });
-      }
-      fileSize = fileStat.size;
-      if (headOnly) {
-        await fileHandle.close();
-      } else {
-        webStream = Readable.toWeb(
-          fileHandle.createReadStream(),
-        ) as unknown as ReadableStream<Uint8Array>;
-      }
-    } catch (streamError) {
-      await fileHandle.close().catch(() => {});
-      throw streamError;
+    const opened = await openStoredFileForServing(
+      fileRecord.storage_key,
+      headOnly,
+    );
+    if (!opened) {
+      return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 
     const ext = getNormalizedFileExtension(fileRecord.file_name);
@@ -102,7 +84,7 @@ async function serveFile(
 
     const headers: Record<string, string> = {
       "Content-Type": contentType,
-      "Content-Length": String(fileSize),
+      "Content-Length": String(opened.size),
       "Content-Disposition": encodeContentDisposition(
         disposition,
         fileRecord.file_name,
@@ -115,12 +97,8 @@ async function serveFile(
       headers["Content-Security-Policy"] = "sandbox";
     }
 
-    return new NextResponse(headOnly ? null : webStream, { headers });
+    return new NextResponse(headOnly ? null : opened.stream, { headers });
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException)?.code;
-    if (code === "ENOENT" || code === "ENOTDIR") {
-      return NextResponse.json({ error: "File not found" }, { status: 404 });
-    }
     console.error("Authenticated file read error:", error);
     return NextResponse.json(
       { error: "Failed to read file from storage." },

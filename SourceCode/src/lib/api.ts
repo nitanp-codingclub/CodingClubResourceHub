@@ -92,12 +92,160 @@ export async function fetchSearchSuggestions(
   );
 }
 
+type PresignedUploadItem = {
+  storageKey: string;
+  fileName: string;
+  contentType: string;
+  uploadUrl: string;
+  uploadToken: string;
+};
+
+type PresignResponse = {
+  directUpload?: boolean;
+  uploads?: PresignedUploadItem[];
+  error?: string;
+};
+
+async function abortUploadedTokens(uploadTokens: string[]): Promise<void> {
+  if (uploadTokens.length === 0) return;
+  await fetch("/api/uploads/abort", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ uploadTokens }),
+  }).catch(() => {});
+}
+
+async function prepareDirectFileUploads(
+  files: File[],
+  options: {
+    mode: "create" | "edit";
+    resourceId?: string;
+    existingFileIds?: string[];
+  },
+): Promise<
+  | { ok: true; directUpload: false; tokens: [] }
+  | { ok: true; directUpload: true; tokens: string[] }
+  | { ok: false; error: string }
+> {
+  if (files.length === 0) {
+    return { ok: true, directUpload: false, tokens: [] };
+  }
+
+  if (files.some((file) => file.size === 0)) {
+    return { ok: false, error: "Empty (0-byte) files cannot be uploaded." };
+  }
+
+  let presignResponse: Response;
+  try {
+    presignResponse = await fetch("/api/uploads/presign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: options.mode,
+        resourceId: options.resourceId,
+        existingFileIds: options.existingFileIds,
+        files: files.map((file) => ({
+          name: file.name,
+          type: file.type,
+          size: file.size,
+        })),
+      }),
+    });
+  } catch {
+    return {
+      ok: false,
+      error: "Could not reach the server. Please try again in a moment.",
+    };
+  }
+
+  const presignBody = (await presignResponse
+    .json()
+    .catch(() => null)) as PresignResponse | null;
+
+  if (!presignResponse.ok) {
+    return {
+      ok: false,
+      error:
+        presignBody?.error ??
+        `Upload preparation failed with status ${presignResponse.status}`,
+    };
+  }
+
+  if (!presignBody?.directUpload) {
+    return { ok: true, directUpload: false, tokens: [] };
+  }
+
+  const uploads = presignBody.uploads ?? [];
+  if (uploads.length !== files.length) {
+    return {
+      ok: false,
+      error: "Failed to prepare all upload URLs. Please try again.",
+    };
+  }
+
+  const completedTokens: string[] = [];
+  const CONCURRENCY = 4;
+  let nextIndex = 0;
+
+  try {
+    async function worker(): Promise<void> {
+      while (nextIndex < uploads.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const item = uploads[index];
+        const file = files[index];
+        const putResponse = await fetch(item.uploadUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type": item.contentType,
+          },
+          body: file,
+        });
+        if (!putResponse.ok) {
+          throw new Error(
+            `Object storage upload failed for "${file.name}" (status ${putResponse.status}).`,
+          );
+        }
+        completedTokens.push(item.uploadToken);
+      }
+    }
+
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, uploads.length) }, () =>
+        worker(),
+      ),
+    );
+  } catch (uploadError) {
+    await abortUploadedTokens(completedTokens);
+    return {
+      ok: false,
+      error:
+        uploadError instanceof Error
+          ? uploadError.message
+          : "Failed to upload files to cloud storage. Please try again.",
+    };
+  }
+
+  return {
+    ok: true,
+    directUpload: true,
+    tokens: uploads.map((item) => item.uploadToken),
+  };
+}
+
 // POST /api/resources
-// Sends the new resource (title, tags, files, links) to the backend as
-// multipart/form-data so files can travel alongside the metadata.
+// Uploads files directly to Neon Object Storage when enabled (bypassing Vercel's
+// 4.5 MB payload limit), or sends multipart/form-data locally.
 export async function createResource(
   payload: CreateResourcePayload,
 ): Promise<CreateResourceResult> {
+  const prep = await prepareDirectFileUploads(payload.files, {
+    mode: "create",
+  });
+  if (!prep.ok) {
+    return { success: false, error: prep.error };
+  }
+
   const formData = new FormData();
   formData.append("title", payload.title);
   for (const tag of payload.tags) {
@@ -106,8 +254,14 @@ export async function createResource(
   for (const link of payload.links) {
     formData.append("links", link);
   }
-  for (const file of payload.files) {
-    formData.append("files", file, file.name);
+  if (prep.directUpload) {
+    for (const token of prep.tokens) {
+      formData.append("uploadedFileTokens", token);
+    }
+  } else {
+    for (const file of payload.files) {
+      formData.append("files", file, file.name);
+    }
   }
 
   try {
@@ -127,6 +281,9 @@ export async function createResource(
     const data = await response.json().catch(() => null);
     return { success: true, resourceId: data?.data?.resource_id };
   } catch {
+    if (prep.directUpload) {
+      await abortUploadedTokens(prep.tokens);
+    }
     return {
       success: false,
       error: "Could not reach the server. Please try again in a moment.",
@@ -179,6 +336,26 @@ export async function updateResource(
   };
   error?: string;
 }> {
+  const existingFileIds: string[] = [];
+  const newFileObjects: File[] = [];
+
+  for (const file of payload.files) {
+    if (file.fileObject) {
+      newFileObjects.push(file.fileObject);
+    } else {
+      existingFileIds.push(file.id);
+    }
+  }
+
+  const prep = await prepareDirectFileUploads(newFileObjects, {
+    mode: "edit",
+    resourceId: id,
+    existingFileIds,
+  });
+  if (!prep.ok) {
+    return { success: false, error: prep.error };
+  }
+
   const formData = new FormData();
   formData.append("title", payload.title);
   if (payload.expectedUpdatedAt) {
@@ -187,21 +364,27 @@ export async function updateResource(
   for (const tag of payload.tags) {
     formData.append("tags", tag);
   }
-
-  payload.files.forEach((file) => {
-    if (file.fileObject) {
-      formData.append("newFiles", file.fileObject, file.name);
-    } else {
-      formData.append("existingFileIds", file.id);
+  for (const existingId of existingFileIds) {
+    formData.append("existingFileIds", existingId);
+  }
+  if (prep.directUpload) {
+    for (const token of prep.tokens) {
+      formData.append("uploadedFileTokens", token);
     }
-  });
+  } else {
+    for (const file of payload.files) {
+      if (file.fileObject) {
+        formData.append("newFiles", file.fileObject, file.name);
+      }
+    }
+  }
 
-  payload.links.forEach((link) => {
+  for (const link of payload.links) {
     formData.append(
       "links",
       JSON.stringify({ title: link.title, url: link.url }),
     );
-  });
+  }
 
   try {
     const response = await fetch(`/api/resources/${encodeURIComponent(id)}`, {
@@ -219,6 +402,9 @@ export async function updateResource(
 
     return { success: true, data: body?.data };
   } catch {
+    if (prep.directUpload) {
+      await abortUploadedTokens(prep.tokens);
+    }
     return {
       success: false,
       error: "Could not reach the server. Please try again in a moment.",

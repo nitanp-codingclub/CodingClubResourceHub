@@ -8,7 +8,7 @@ const CONTENT_SECURITY_POLICY = [
   "font-src 'self' data:",
   "object-src 'self'",
   "frame-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https://*.neon.tech",
   "base-uri 'self'",
   "form-action 'self' https://accounts.google.com",
   "frame-ancestors 'none'",

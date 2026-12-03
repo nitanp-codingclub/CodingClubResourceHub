@@ -1,6 +1,17 @@
 import crypto from "node:crypto";
-import { type FileHandle, mkdir, open, unlink } from "node:fs/promises";
+import { type FileHandle, mkdir, open, stat, unlink } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
+import {
+  deleteObjectsByKey,
+  getObjectRangeBytes,
+  headObjectMetadata,
+  isObjectStorageConfigured,
+  iterateObjectChunks,
+  openObjectWebStream,
+  putObjectBuffer,
+  verifyUploadToken,
+} from "./objectStorage";
 
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
@@ -204,7 +215,7 @@ export type StoredFile = {
   storageKey: string;
 };
 
-function sanitizeUploadedFileName(rawName: string): {
+export function sanitizeUploadedFileName(rawName: string): {
   displayName: string;
   diskName: string;
   ext: string;
@@ -369,4 +380,289 @@ export async function deleteLocalFiles(storageKeys: string[]): Promise<void> {
       }
     }),
   );
+}
+
+const TEXT_HEADER_PROBE_BYTES = 64 * 1024;
+
+/** Save a multipart File to Neon Object Storage (when configured) or local disk. */
+export async function storeUploadedFile(file: File): Promise<StoredFile> {
+  if (!isObjectStorageConfigured()) {
+    return saveFileLocally(file);
+  }
+
+  const { displayName, diskName, ext } = sanitizeUploadedFileName(file.name);
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    throw new FileValidationError(
+      `File "${displayName}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`,
+    );
+  }
+
+  const isText = TEXT_EXTENSIONS.has(ext);
+  const reader = file.stream().getReader();
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      const chunk = Buffer.from(
+        value.buffer,
+        value.byteOffset,
+        value.byteLength,
+      );
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_FILE_SIZE_BYTES) {
+        throw new FileValidationError(
+          `File "${displayName}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`,
+        );
+      }
+      if (isText && chunk.includes(0x00)) {
+        throw new FileValidationError(
+          `Binary content is not allowed in ${ext} files.`,
+        );
+      }
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  }
+
+  if (totalBytes === 0) {
+    throw new FileValidationError("Empty (0-byte) files cannot be uploaded.");
+  }
+
+  const body = Buffer.concat(chunks);
+  validateFileHeader(ext, body.subarray(0, HEADER_PROBE_BYTES));
+
+  const storedFileName = `${crypto.randomUUID()}-${diskName}`;
+  const contentType = file.type || "application/octet-stream";
+  await putObjectBuffer(storedFileName, body, contentType);
+
+  return {
+    fileName: displayName,
+    fileType: contentType,
+    fileSize: BigInt(totalBytes),
+    storageKey: storedFileName,
+  };
+}
+
+/**
+ * Verify direct-to-object-storage uploads via signed upload tokens, HeadObject
+ * size checks, and bounded Range byte header validation.
+ */
+export async function verifyDirectUploadedFiles(
+  tokens: string[],
+  currentUserId: string,
+  existingFileCount = 0,
+  existingBytes = 0,
+): Promise<StoredFile[]> {
+  if (tokens.length === 0) return [];
+  if (!isObjectStorageConfigured()) {
+    throw new FileValidationError(
+      "Direct upload tokens require object storage configuration.",
+    );
+  }
+
+  const payloads = [];
+  const seenKeys = new Set<string>();
+
+  for (const token of tokens) {
+    const payload = verifyUploadToken(token, currentUserId);
+    if (!payload) {
+      throw new FileValidationError(
+        "One or more uploaded file tokens are invalid or expired.",
+      );
+    }
+    if (seenKeys.has(payload.key)) {
+      throw new FileValidationError("Duplicate upload token provided.");
+    }
+    seenKeys.add(payload.key);
+    payloads.push(payload);
+  }
+
+  if (existingFileCount + payloads.length > MAX_FILES_PER_RESOURCE) {
+    throw new FileValidationError(
+      `A resource can have at most ${MAX_FILES_PER_RESOURCE} files.`,
+    );
+  }
+
+  const verified: StoredFile[] = [];
+  let totalBytes = Math.max(0, existingBytes);
+
+  for (const payload of payloads) {
+    const { displayName, ext } = sanitizeUploadedFileName(payload.name);
+    const meta = await headObjectMetadata(payload.key);
+    if (!meta) {
+      throw new FileValidationError(
+        `Uploaded file "${displayName}" could not be found in storage.`,
+      );
+    }
+    if (meta.size <= 0) {
+      throw new FileValidationError("Empty (0-byte) files cannot be uploaded.");
+    }
+    if (meta.size > MAX_FILE_SIZE_BYTES) {
+      throw new FileValidationError(
+        `File "${displayName}" exceeds the ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB per-file limit.`,
+      );
+    }
+    totalBytes += meta.size;
+    if (totalBytes > MAX_TOTAL_UPLOAD_BYTES) {
+      throw new FileValidationError(
+        `Total upload size exceeds the ${MAX_TOTAL_UPLOAD_BYTES / (1024 * 1024)} MB limit.`,
+      );
+    }
+
+    const isText = TEXT_EXTENSIONS.has(ext);
+    const probeLimit = isText
+      ? TEXT_HEADER_PROBE_BYTES - 1
+      : HEADER_PROBE_BYTES - 1;
+    const probe = await getObjectRangeBytes(payload.key, 0, probeLimit);
+    if (!probe || probe.length === 0) {
+      throw new FileValidationError(
+        `Uploaded file "${displayName}" could not be verified in storage.`,
+      );
+    }
+
+    if (isText && probe.includes(0x00)) {
+      throw new FileValidationError(
+        `Binary content is not allowed in ${ext} files.`,
+      );
+    }
+    validateFileHeader(ext, probe.subarray(0, HEADER_PROBE_BYTES));
+
+    verified.push({
+      fileName: displayName,
+      fileType: payload.type || meta.contentType || "application/octet-stream",
+      fileSize: BigInt(meta.size),
+      storageKey: payload.key,
+    });
+  }
+
+  return verified;
+}
+
+/** Extract storage keys from valid upload tokens owned by currentUserId. */
+export function extractOwnedStorageKeysFromTokens(
+  tokens: string[],
+  currentUserId: string,
+): string[] {
+  const keys: string[] = [];
+  for (const token of tokens) {
+    const payload = verifyUploadToken(token, currentUserId);
+    if (payload) {
+      keys.push(payload.key);
+    }
+  }
+  return keys;
+}
+
+/** Delete files from active storage backend (Neon Object Storage or local disk). */
+export async function deleteStoredFiles(storageKeys: string[]): Promise<void> {
+  if (storageKeys.length === 0) return;
+  if (isObjectStorageConfigured()) {
+    await deleteObjectsByKey(storageKeys);
+    return;
+  }
+  await deleteLocalFiles(storageKeys);
+}
+
+/** Check stored file existence and byte size on active storage backend. */
+export async function statStoredFile(
+  storageKey: string,
+): Promise<{ size: number } | null> {
+  if (isObjectStorageConfigured()) {
+    const meta = await headObjectMetadata(storageKey);
+    return meta ? { size: meta.size } : null;
+  }
+
+  try {
+    const diskPath = resolveStoredFilePath(storageKey);
+    const info = await stat(/*turbopackIgnore: true*/ diskPath);
+    if (!info.isFile()) return null;
+    return { size: info.size };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/** Open a stored file for GET/HEAD HTTP serving across active backend. */
+export async function openStoredFileForServing(
+  storageKey: string,
+  headOnly: boolean,
+): Promise<{ size: number; stream: ReadableStream<Uint8Array> | null } | null> {
+  if (isObjectStorageConfigured()) {
+    if (headOnly) {
+      const meta = await headObjectMetadata(storageKey);
+      return meta ? { size: meta.size, stream: null } : null;
+    }
+    return openObjectWebStream(storageKey);
+  }
+
+  try {
+    const diskPath = resolveStoredFilePath(storageKey);
+    const fileHandle = await open(diskPath, "r");
+    try {
+      const fileStat = await fileHandle.stat();
+      if (!fileStat.isFile()) {
+        await fileHandle.close();
+        return null;
+      }
+      if (headOnly) {
+        await fileHandle.close();
+        return { size: fileStat.size, stream: null };
+      }
+      const stream = Readable.toWeb(
+        fileHandle.createReadStream(),
+      ) as unknown as ReadableStream<Uint8Array>;
+      return { size: fileStat.size, stream };
+    } catch (streamError) {
+      await fileHandle.close().catch(() => {});
+      throw streamError;
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return null;
+    }
+    throw error;
+  }
+}
+
+const STREAM_CHUNK_BYTES = 64 * 1024;
+
+/** Stream stored file contents as chunks from Neon Object Storage or local disk. */
+export async function* iterateStoredFileChunks(
+  storageKey: string,
+): AsyncGenerator<Uint8Array, void, undefined> {
+  if (isObjectStorageConfigured()) {
+    yield* iterateObjectChunks(storageKey);
+    return;
+  }
+
+  const diskPath = resolveStoredFilePath(storageKey);
+  const handle = await open(diskPath, "r");
+  const readBuffer = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
+
+  try {
+    while (true) {
+      const { bytesRead } = await handle.read(
+        readBuffer,
+        0,
+        readBuffer.length,
+        null,
+      );
+      if (bytesRead === 0) break;
+      yield new Uint8Array(readBuffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await handle.close().catch(() => {});
+  }
 }

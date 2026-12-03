@@ -9,11 +9,13 @@ import {
   rateLimitResponse,
 } from "@/lib/rateLimit";
 import {
-  deleteLocalFiles,
+  deleteStoredFiles,
+  extractOwnedStorageKeysFromTokens,
   FileValidationError,
   type StoredFile,
-  saveFileLocally,
+  storeUploadedFile,
   validateUploadBatch,
+  verifyDirectUploadedFiles,
 } from "@/lib/storage";
 import { resolveTagIds } from "@/lib/tags";
 import { normalizeSafeExternalUrl } from "@/lib/url";
@@ -254,47 +256,54 @@ export async function PATCH(
     const rawTagNames = getFormStrings(formData, "tags");
     const rawLinks = getFormStrings(formData, "links");
     const existingFileIds = getFormStrings(formData, "existingFileIds");
+    const uploadedFileTokens = getFormStrings(formData, "uploadedFileTokens");
+    const cleanupUploadedTokens = () =>
+      deleteStoredFiles(
+        extractOwnedStorageKeysFromTokens(uploadedFileTokens, userId),
+      );
+    const failPatch = async (
+      payload: Record<string, unknown>,
+      status: number,
+    ) => {
+      await cleanupUploadedTokens();
+      return NextResponse.json(payload, { status });
+    };
+
     const hasExpectedUpdatedAt = formData.has("expectedUpdatedAt");
     const rawExpectedUpdatedAt = getFormString(formData, "expectedUpdatedAt");
     let expectedUpdatedAtMs: number | null = null;
     if (hasExpectedUpdatedAt) {
       if (!rawExpectedUpdatedAt) {
-        return NextResponse.json(
-          { error: "Invalid resource version timestamp." },
-          { status: 400 },
-        );
+        return failPatch({ error: "Invalid resource version timestamp." }, 400);
       }
       const parsedTime = Date.parse(rawExpectedUpdatedAt);
       if (Number.isNaN(parsedTime)) {
-        return NextResponse.json(
-          { error: "Invalid resource version timestamp." },
-          { status: 400 },
-        );
+        return failPatch({ error: "Invalid resource version timestamp." }, 400);
       }
       expectedUpdatedAtMs = parsedTime;
     }
     const rawNewFiles = formData.getAll("newFiles");
     if (rawNewFiles.some((item) => item instanceof File && item.size === 0)) {
-      return NextResponse.json(
+      return failPatch(
         { error: "Empty (0-byte) files cannot be uploaded." },
-        { status: 400 },
+        400,
       );
     }
     const newFiles = getFormFiles(formData, "newFiles");
 
     if (!title || title.length > MAX_TITLE_LENGTH) {
-      return NextResponse.json(
+      return failPatch(
         {
           error: `Title is required and must be at most ${MAX_TITLE_LENGTH} characters.`,
         },
-        { status: 400 },
+        400,
       );
     }
 
     if (!existingFileIds.every(isValidUuid)) {
-      return NextResponse.json(
+      return failPatch(
         { error: "One or more existing file IDs are invalid." },
-        { status: 400 },
+        400,
       );
     }
 
@@ -314,12 +323,12 @@ export async function PATCH(
     const keptFilesCount = keptFiles.length;
 
     if (keptFilesCount !== uniqueExistingFileIds.length) {
-      return NextResponse.json(
+      return failPatch(
         {
           error:
             "One or more existing file IDs do not belong to this resource.",
         },
-        { status: 400 },
+        400,
       );
     }
 
@@ -330,11 +339,16 @@ export async function PATCH(
 
     const tagValidation = validateSubmittedTags(rawTagNames);
     if (!tagValidation.ok) {
-      return NextResponse.json({ error: tagValidation.error }, { status: 400 });
+      return failPatch({ error: tagValidation.error }, 400);
     }
     const uniqueTagNames = tagValidation.tags;
 
-    validateUploadBatch(newFiles, keptFilesCount, keptBytes);
+    try {
+      validateUploadBatch(newFiles, keptFilesCount, keptBytes);
+    } catch (validationError) {
+      await cleanupUploadedTokens();
+      throw validationError;
+    }
 
     // Parse and validate external links
     const parsedLinksByUrl = new Map<string, { url: string; title: string }>();
@@ -356,22 +370,22 @@ export async function PATCH(
       if (!trimmedUrl) continue;
 
       if (trimmedUrl.length > MAX_URL_LENGTH) {
-        return NextResponse.json(
+        return failPatch(
           {
             error: `External link URLs must be at most ${MAX_URL_LENGTH} characters.`,
           },
-          { status: 400 },
+          400,
         );
       }
 
       const safeUrl = normalizeSafeExternalUrl(trimmedUrl);
       if (!safeUrl) {
-        return NextResponse.json(
+        return failPatch(
           {
             error:
               "All external links must use a valid http:// or https:// URL.",
           },
-          { status: 400 },
+          400,
         );
       }
 
@@ -385,11 +399,11 @@ export async function PATCH(
         explicitTitle &&
         explicitTitle.length > MAX_LINK_TITLE_LENGTH
       ) {
-        return NextResponse.json(
+        return failPatch(
           {
             error: `External link titles must be at most ${MAX_LINK_TITLE_LENGTH} characters.`,
           },
-          { status: 400 },
+          400,
         );
       }
 
@@ -398,11 +412,11 @@ export async function PATCH(
 
       if (!parsedLinksByUrl.has(safeUrl)) {
         if (parsedLinksByUrl.size >= MAX_LINKS_PER_RESOURCE) {
-          return NextResponse.json(
+          return failPatch(
             {
               error: `You can attach at most ${MAX_LINKS_PER_RESOURCE} external links per resource.`,
             },
-            { status: 400 },
+            400,
           );
         }
         parsedLinksByUrl.set(safeUrl, { url: safeUrl, title: linkTitle });
@@ -410,12 +424,15 @@ export async function PATCH(
     }
     const parsedLinks = Array.from(parsedLinksByUrl.values());
 
-    if (keptFilesCount + newFiles.length === 0 && parsedLinks.length === 0) {
-      return NextResponse.json(
+    if (
+      keptFilesCount + newFiles.length + uploadedFileTokens.length === 0 &&
+      parsedLinks.length === 0
+    ) {
+      return failPatch(
         {
           error: "At least one non-empty file or valid link is required.",
         },
-        { status: 400 },
+        400,
       );
     }
 
@@ -424,6 +441,7 @@ export async function PATCH(
       { allowUnverifiedOnOutage: true },
     );
     if (!safeBrowsingCheck.ok) {
+      await cleanupUploadedTokens();
       return NextResponse.json(
         { error: safeBrowsingCheck.error },
         { status: safeBrowsingCheck.status },
@@ -449,10 +467,18 @@ export async function PATCH(
     };
 
     try {
-      // Save newly uploaded files to local storage
+      const multipartBytes = newFiles.reduce((sum, f) => sum + f.size, 0);
+      const verifiedDirectFiles = await verifyDirectUploadedFiles(
+        uploadedFileTokens,
+        userId,
+        keptFilesCount + newFiles.length,
+        keptBytes + multipartBytes,
+      );
+      savedNewFiles.push(...verifiedDirectFiles);
+
       for (const file of newFiles) {
         if (file instanceof File && file.size > 0) {
-          const fileData = await saveFileLocally(file);
+          const fileData = await storeUploadedFile(file);
           savedNewFiles.push(fileData);
         }
       }
@@ -655,13 +681,16 @@ export async function PATCH(
         },
       );
     } catch (txError) {
-      // Roll back newly written disk files if saving or the DB transaction fails.
-      await deleteLocalFiles(savedNewFiles.map((file) => file.storageKey));
+      // Roll back newly stored files if saving or the DB transaction fails.
+      await deleteStoredFiles([
+        ...savedNewFiles.map((file) => file.storageKey),
+        ...extractOwnedStorageKeysFromTokens(uploadedFileTokens, userId),
+      ]);
       throw txError;
     }
 
-    // Remove deleted files from disk only after the DB transaction commits.
-    await deleteLocalFiles(transactionResult.removedStorageKeys);
+    // Remove deleted files from storage only after the DB transaction commits.
+    await deleteStoredFiles(transactionResult.removedStorageKeys);
 
     return NextResponse.json({
       success: true,
@@ -831,7 +860,7 @@ export async function DELETE(
       },
     );
 
-    await deleteLocalFiles(keysToDelete);
+    await deleteStoredFiles(keysToDelete);
 
     return NextResponse.json({ success: true });
   } catch (error) {

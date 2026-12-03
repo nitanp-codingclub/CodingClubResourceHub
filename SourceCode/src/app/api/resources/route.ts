@@ -10,11 +10,13 @@ import {
   rateLimitResponse,
 } from "@/lib/rateLimit";
 import {
-  deleteLocalFiles,
+  deleteStoredFiles,
+  extractOwnedStorageKeysFromTokens,
   FileValidationError,
   type StoredFile,
-  saveFileLocally,
+  storeUploadedFile,
   validateUploadBatch,
+  verifyDirectUploadedFiles,
 } from "@/lib/storage";
 import { resolveTagIds } from "@/lib/tags";
 import { normalizeSafeExternalUrl } from "@/lib/url";
@@ -64,33 +66,44 @@ export async function POST(request: Request) {
     const title = getFormString(formData, "title");
     const rawTagNames = getFormStrings(formData, "tags");
     const links = getFormStrings(formData, "links");
+    const uploadedFileTokens = getFormStrings(formData, "uploadedFileTokens");
     const rawFiles = formData.getAll("files");
     const hasEmptyFile = rawFiles.some(
       (item) => item instanceof File && item.size === 0,
     );
+    const cleanupUploadedTokens = () =>
+      deleteStoredFiles(
+        extractOwnedStorageKeysFromTokens(uploadedFileTokens, uploadedBy),
+      );
+    const failCreate = async (
+      payload: Record<string, unknown>,
+      status: number,
+    ) => {
+      await cleanupUploadedTokens();
+      return NextResponse.json(payload, { status });
+    };
+
     if (hasEmptyFile) {
-      return NextResponse.json(
+      return failCreate(
         { error: "Empty (0-byte) files cannot be uploaded." },
-        { status: 400 },
+        400,
       );
     }
 
     const files = getFormFiles(formData, "files");
 
     if (!title || title.length > MAX_TITLE_LENGTH) {
-      return NextResponse.json(
+      return failCreate(
         {
           error: `Title is required and must be at most ${MAX_TITLE_LENGTH} characters.`,
         },
-        {
-          status: 400,
-        },
+        400,
       );
     }
 
     const tagValidation = validateSubmittedTags(rawTagNames);
     if (!tagValidation.ok) {
-      return NextResponse.json({ error: tagValidation.error }, { status: 400 });
+      return failCreate({ error: tagValidation.error }, 400);
     }
     const uniqueTagNames = tagValidation.tags;
 
@@ -99,30 +112,30 @@ export async function POST(request: Request) {
       const trimmedLink = rawLink.trim();
       if (!trimmedLink) continue;
       if (trimmedLink.length > MAX_URL_LENGTH) {
-        return NextResponse.json(
+        return failCreate(
           {
             error: `External link URLs must be at most ${MAX_URL_LENGTH} characters.`,
           },
-          { status: 400 },
+          400,
         );
       }
       const safeUrl = normalizeSafeExternalUrl(trimmedLink);
       if (!safeUrl) {
-        return NextResponse.json(
+        return failCreate(
           {
             error:
               "All external links must use a valid http:// or https:// URL.",
           },
-          { status: 400 },
+          400,
         );
       }
       if (!normalizedLinkSet.has(safeUrl)) {
         if (normalizedLinkSet.size >= MAX_LINKS_PER_RESOURCE) {
-          return NextResponse.json(
+          return failCreate(
             {
               error: `You can attach at most ${MAX_LINKS_PER_RESOURCE} external links per resource.`,
             },
-            { status: 400 },
+            400,
           );
         }
         normalizedLinkSet.add(safeUrl);
@@ -130,41 +143,16 @@ export async function POST(request: Request) {
     }
     const normalizedLinks = Array.from(normalizedLinkSet);
 
-    if (files.length === 0 && normalizedLinks.length === 0) {
-      return NextResponse.json(
+    if (
+      files.length === 0 &&
+      uploadedFileTokens.length === 0 &&
+      normalizedLinks.length === 0
+    ) {
+      return failCreate(
         {
           error: "At least one non-empty file or valid link is required.",
         },
-        {
-          status: 400,
-        },
-      );
-    }
-
-    const safeBrowsingCheck = await verifyExternalUrlsDetailed(
-      normalizedLinks,
-      { allowUnverifiedOnOutage: true },
-    );
-    if (!safeBrowsingCheck.ok) {
-      return NextResponse.json(
-        { error: safeBrowsingCheck.error },
-        { status: safeBrowsingCheck.status },
-      );
-    }
-
-    validateUploadBatch(files);
-
-    const uploader = await db.users.findUnique({
-      where: { user_id: uploadedBy },
-      select: { user_id: true },
-    });
-    if (!uploader) {
-      return NextResponse.json(
-        {
-          error:
-            "Your account session is no longer valid. Please sign in again.",
-        },
-        { status: 401 },
+        400,
       );
     }
 
@@ -172,9 +160,47 @@ export async function POST(request: Request) {
     let newResource: { resource_id: string };
 
     try {
+      const safeBrowsingCheck = await verifyExternalUrlsDetailed(
+        normalizedLinks,
+        { allowUnverifiedOnOutage: true },
+      );
+      if (!safeBrowsingCheck.ok) {
+        await cleanupUploadedTokens();
+        return NextResponse.json(
+          { error: safeBrowsingCheck.error },
+          { status: safeBrowsingCheck.status },
+        );
+      }
+
+      validateUploadBatch(files);
+
+      const uploader = await db.users.findUnique({
+        where: { user_id: uploadedBy },
+        select: { user_id: true },
+      });
+      if (!uploader) {
+        await cleanupUploadedTokens();
+        return NextResponse.json(
+          {
+            error:
+              "Your account session is no longer valid. Please sign in again.",
+          },
+          { status: 401 },
+        );
+      }
+
+      const multipartBytes = files.reduce((sum, file) => sum + file.size, 0);
+      const verifiedDirectFiles = await verifyDirectUploadedFiles(
+        uploadedFileTokens,
+        uploadedBy,
+        files.length,
+        multipartBytes,
+      );
+      savedFiles.push(...verifiedDirectFiles);
+
       for (const file of files) {
         if (file instanceof File && file.size > 0) {
-          const fileData = await saveFileLocally(file);
+          const fileData = await storeUploadedFile(file);
           savedFiles.push(fileData);
         }
       }
@@ -237,7 +263,10 @@ export async function POST(request: Request) {
         },
       );
     } catch (error) {
-      await deleteLocalFiles(savedFiles.map((file) => file.storageKey));
+      await deleteStoredFiles([
+        ...savedFiles.map((file) => file.storageKey),
+        ...extractOwnedStorageKeysFromTokens(uploadedFileTokens, uploadedBy),
+      ]);
       throw error;
     }
 
