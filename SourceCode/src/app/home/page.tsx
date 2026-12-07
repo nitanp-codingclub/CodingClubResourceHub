@@ -21,8 +21,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const initialFilters = urlParamsToSearchFilters(resolvedSearchParams);
 
   const [savedPage, recentPage] = await Promise.all([
-    fetchResourcePageFromDB("saved", undefined, viewer, initialFilters),
-    fetchResourcePageFromDB("recent", undefined, viewer, initialFilters),
+    fetchResourcePageFromDB("saved", { limit: 12 }, viewer, initialFilters),
+    fetchResourcePageFromDB("recent", { limit: 12 }, viewer, initialFilters),
   ]);
 
   return (

@@ -104,6 +104,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       try {
         const dbUser = await db.users.findUnique({
           where: { email: parsed.email },
+          select: { user_id: true },
         });
         if (!dbUser) {
           return invalidateSession();
