@@ -1,3 +1,5 @@
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata } from "next";
 import "./globals.css";
 import { SavedResourcesProvider } from "@/lib/saved-resources";
@@ -21,6 +23,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <SavedResourcesProvider>{children}</SavedResourcesProvider>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

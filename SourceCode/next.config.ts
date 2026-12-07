@@ -2,13 +2,13 @@ import type { NextConfig } from "next";
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "object-src 'self'",
   "frame-src 'self'",
-  "connect-src 'self' https://*.neon.tech",
+  "connect-src 'self' https://*.neon.tech https://va.vercel-scripts.com https://vitals.vercel-insights.com",
   "base-uri 'self'",
   "form-action 'self' https://accounts.google.com",
   "frame-ancestors 'none'",
